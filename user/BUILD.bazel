@@ -1,4 +1,4 @@
-load("@nasm//:defs.bzl", "nasm_library")
+load("@rules_nasm//:defs.bzl", "nasm_library")
 
 nasm_library(
     name = "user",

@@ -1,4 +1,4 @@
-load("@nasm//:defs.bzl", "nasm_library")
+load("@rules_nasm//:defs.bzl", "nasm_library")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 platform(
@@ -6,7 +6,20 @@ platform(
     constraint_values = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
+        ":myos",
     ],
+)
+
+constraint_setting(
+    name = "os",
+    default_constraint_value = ":os",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "myos",
+    constraint_setting = ":os",
+    visibility = ["//visibility:public"],
 )
 
 nasm_library(

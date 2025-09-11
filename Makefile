@@ -11,10 +11,18 @@ OBJECTS += $(C_SOURCES:.c=.o)
 DEPDIR := .deps
 DEPFLAGS = -MT $@ -MMD -MP -MF $(DEPDIR)/$*.d
 
-LD = x86_64-elf-ld
+UNAME := $(shell uname)
+ifeq ($(UNAME),Linux)
+	LD := ld
+	CC := clang
+endif
+ifeq ($(UNAME),Darwin)
+	LD := x86_64-elf-ld
+	CC := x86_64-elf-gcc
+endif
+
 LDFLAGS = -T linker.ld -nostdlib -z max-page-size=0x1000 -Map kernel.map
 
-CC = x86_64-elf-gcc
 # -mgeneral-regs-only disables usage of sse registers, etc.
 # We would have to restore them on every context switch. For now I delay this.
 # ref: https://gcc.gnu.org/bugzilla/show_bug.cgi?id=70738
@@ -47,20 +55,21 @@ run: $(ISO)
 	-cdrom $(ISO) \
 	-boot d \
 	-no-reboot -no-shutdown \
-	-netdev vmnet-bridged,id=vmnet,ifname=en0 -device rtl8139,netdev=vmnet \
+	-netdev bridge,id=vmnet,br=br0 -device rtl8139,netdev=vmnet \
 	-object filter-dump,id=f1,netdev=vmnet,file=dump.dat \
 	-hda hdd.img \
 	-serial stdio
 #	-monitor stdio
 	#-drive id=disk,file=hdd.img,if=none -device ahci,id=ahci -device ide-hd,drive=disk,bus=ahci.0 \
 # -machine q35 # for PCIe
+	#-netdev vmnet-bridged,id=vmnet,ifname=en0 -device rtl8139,netdev=vmnet \
 
 
 debug: $(ISO)
 	sudo qemu-system-x86_64 -d int -s -S -no-reboot \
 	-cdrom $(ISO) \
 	-boot d \
-	-netdev vmnet-bridged,id=vmnet,ifname=en0 -device rtl8139,netdev=vmnet \
+	-netdev bridge,id=vmnet,br=br0 -device rtl8139,netdev=vmnet \
 	-object filter-dump,id=f1,netdev=vmnet,file=dump.dat \
 	-serial stdio \
 	-hda hdd.img
