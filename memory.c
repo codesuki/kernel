@@ -612,7 +612,7 @@ void pages_align_test() {
 }
 // pages_map_contiguous assumes the physical memory is already allocated and
 // only maps it.
-// TODO: specify whether end is inclusive or not.
+// physical_end is exclusive so this is an half open interval.
 void pages_map_contiguous(pml4_entry* pml4,
 			  u64 virtual_address,
 			  u64 physical_start,
@@ -637,7 +637,7 @@ void pages_map_contiguous(pml4_entry* pml4,
   // result would be 2.
 
   u64 physical_start_aligned = pages_align(physical_start);
-  u64 physical_end_aligned = pages_align(physical_end);
+  u64 physical_end_aligned = pages_align(physical_end - 1);
 
   printf("pages_map_contiguous: physical_start=%x physical_start_aligned=%x\n",
 	 physical_start, physical_start_aligned);
@@ -647,11 +647,12 @@ void pages_map_contiguous(pml4_entry* pml4,
   // TODO: we pass in the virtual address but we do not know how many pages we
   // need given the alignment. So assuming you want to put things next to each
   // other the math has to be done before.
-  u64 count = ((physical_end_aligned - physical_start_aligned) / page_size) + 2;
+  u64 count = ((physical_end_aligned - physical_start_aligned) / page_size) + 1;
 
   printf("pages_map_contiguous: mapping %d pages from %x to %x\n", count,
 	 virtual_address, physical_start);
 
+  // TODO: this is a hack because we don't pass permissions through yet.
   u8 us = 0;
   if (virtual_address <= lower_half_end) {
     us = 1;
@@ -699,16 +700,15 @@ void pages_init() {
 
   // map
   // all memory
-  // u64 size = kernel_physical_end - kernel_physical_start;
-  // pages_map_contiguous(kernel_code_start, kernel_physical_start, size);
   // Where do we get the memory map from? We need to know which regions to map.
 
   // TODO: consider alignment. I think inside map_contiguous we can just align
   // to bigger sizes if necessary.
   pages_map_contiguous(kernel_pml4, physical_memory_offset, 0x0, 0x9FC00);
 
+  // TODO: these numbers come from the grub memory map. should be injected.
   pages_map_contiguous(kernel_pml4, physical_memory_offset + 0x100000, 0x100000,
-		       0x7EE0000);
+		       0x8EE0000);
 
   // kernel
   // kernel goes from 0x2 to kernel end and we want to map it to max-2gb
