@@ -49,13 +49,14 @@ clean:
 # freeze CPU at startup (use 'c' to start execution)
 # -monitor stdio
 # -serial stdio
-
+#	-d int
 run: $(ISO)
-	sudo qemu-system-x86_64 -d int -s \
+	qemu-system-x86_64 \
+	-s \
 	-cdrom $(ISO) \
 	-boot d \
 	-no-reboot -no-shutdown \
-	-netdev bridge,id=vmnet,br=br0 -device rtl8139,netdev=vmnet \
+	-netdev tap,id=vmnet,ifname=tap0,script=no,downscript=no -device rtl8139,netdev=vmnet,mac=52:54:00:12:34:56 \
 	-object filter-dump,id=f1,netdev=vmnet,file=dump.dat \
 	-hda hdd.img \
 	-serial stdio
@@ -66,12 +67,12 @@ run: $(ISO)
 
 
 debug: $(ISO)
-	sudo qemu-system-x86_64 -d int -s -S -no-reboot \
+	qemu-system-x86_64 -d int -s -S -no-reboot \
 	-cdrom $(ISO) \
 	-boot d \
-	-netdev bridge,id=vmnet,br=br0 -device rtl8139,netdev=vmnet \
+	-netdev tap,id=vmnet,ifname=tap0,script=no,downscript=no -device rtl8139,netdev=vmnet,mac=52:54:00:12:34:56 \
 	-object filter-dump,id=f1,netdev=vmnet,file=dump.dat \
-	-serial stdio \
+	-monitor stdio \
 	-hda hdd.img
 
 run-bochs: $(ISO)
