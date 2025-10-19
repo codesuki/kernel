@@ -1750,8 +1750,23 @@ struct multiboot2_tag_memory_map_entry {
 typedef struct multiboot2_tag_memory_map_entry
     multiboot2_tag_memory_map_entry_t;
 
+struct multiboot2_framebuffer_info {
+  u32 type;
+  u32 size;
+  u64 address;
+  u32 pitch;
+  u32 width;
+  u32 height;
+  u8 bpp;
+  u8 typ;
+  u8 reserved;
+  // color_info
+} __attribute__((packed));
+typedef struct multiboot2_framebuffer_info multiboot2_framebuffer_info_t;
+
 #define MULTIBOOT2_TAG_END 0
 #define MULTIBOOT2_TAG_MEMORY_MAP 6
+#define MULTIBOOT2_TAG_FRAMEBUFFER_INFO 8
 
 extern void pages_init_wrapper();
 extern void syscall_wrapper();
@@ -1933,6 +1948,15 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
 	  memory_size += e->length;
 	}
       }
+    }
+
+    if (h->type == MULTIBOOT2_TAG_FRAMEBUFFER_INFO) {
+      multiboot2_framebuffer_info_t* fh = (multiboot2_framebuffer_info_t*)h;
+      printf("framebuffer: addr=%x width=%d height=%d\n", fh->address,
+	     fh->width, fh->height);
+      printf("framebuffer: bpp=%d pitch=%d type=%d\n", fh->bpp, fh->pitch, fh->type);
+      framebuffer_address = fh->address;
+
     }
     // Tags are 8-bytes aligned.
     // ref:

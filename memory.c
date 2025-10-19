@@ -710,6 +710,8 @@ void pages_init() {
   pages_map_contiguous(kernel_pml4, physical_memory_offset + 0x100000, 0x100000,
 		       0x8EE0000);
 
+  pages_map_contiguous(kernel_pml4, physical_memory_offset + 0xFD000000, 0xFD000000, 0xFD000000 + 640*400*4);
+
   // kernel
   // kernel goes from 0x2 to kernel end and we want to map it to max-2gb
   // compute how many pages it needs

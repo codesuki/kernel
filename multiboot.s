@@ -23,13 +23,13 @@ header_start:
 ;; need to read framebuffer address from structure in main
 	; MULTIBOOT_TAG_TYPE_FRAMEBUFFER = 5
 	; ref: https://www.gnu.org/software/grub/manual/multiboot2/multiboot.html#Console-header-tags
-	; align 8
-	; dw 5
-	; dw 0
-	; dd 20
-	; dd 0			; width = 0 means no preference
-	; dd 0			; height
-	; dd 0			; depth
+	align 8
+	dw 5
+	dw 0
+	dd 20
+	dd 640			; width = 0 means no preference
+	dd 400			; height
+	dd 32			; depth
 	; MULTIBOOT_TAG_TYPE_END = 0
 	align 8
 	dw 0
