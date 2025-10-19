@@ -86,6 +86,8 @@ extern void task_replace(task* task);
 
 // void task_new(u64 entry_point, u64 stack_bottom, u32 stack_size, task* task);
 task* task_new_user(pml4_entry* pml4, u64 entry_point);
+void task_grow_heap();
+
 task* task_new_kernel(u64 entry_point);
 task* task_remove(task* task);
 void task_mark_finished(task* task);

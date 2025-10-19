@@ -1753,11 +1753,120 @@ extern void pages_init_wrapper();
 extern void syscall_wrapper();
 extern void enable_syscalls(void*);
 
-void syscall_handler(u8 syscall) {
+#define SYSCALL_MALLOC 100
+
+typedef struct file {
+  u64 start;
+  u64 offset;
+} file;
+
+file* open_files[100] = {};
+fat32_context* fat32_ctx = {};
+
+u64 fat_idx = 0;
+fat32_buffer* buf;
+
+u32 fopen(const char* path) {
+  // printf("fopen: path=%s", path);
+  // where do I get the buffer from?
+  buf = fat32_read_file(fat32_ctx, path);
+  // now buffer holds all data. The data is allocated with the kernel malloc so
+  // it's on the kernel heap. I want to map this to the user space. Normally
+  // there is some copying going on during read which I am not doing now.
+  // Probably the memory should come from some other pool than malloc. Maybe
+  // I'll implement reading after all. Because otherwise I'd need to rewrite the
+  // memory allocation in read file now.. Because I need the physical address to
+  // map it.
+  return 0;
+}
+
+usize fread(void* buffer, usize size, usize count, void* stream) {
+  //printf("fread: buffer=%x size=%d count=%d stream=%d\n", buffer, size, count, stream);
+
+  memcpy(&buf->data[fat_idx], buffer, size * count);
+  fat_idx += size * count;
+  //
+  //
+
+  // check if file exists.
+  // read from buf.
+  // where does the index live?
+  return size * count;
+}
+
+int fseek(void* stream, s64 offset, u32 origin) {
+  //printf("fseek: stream=%d offset=%d origin=%d\n", stream, offset, origin);
+
+  //printf("fseek: old=%d\n", fat_idx);
+
+  // SET
+  if (origin == 0) {
+    fat_idx = offset;
+  } else if (origin == 1) {  // CUR
+    fat_idx += offset;
+  } else if (origin == 2) {  // END
+    // -1?
+    fat_idx = buf->size + offset;
+  }
+
+  //printf("fseek: new=%d\n", fat_idx);
+}
+
+s64 ftell(void* stream) {
+  return fat_idx;
+}
+
+u64 getticks() {
+  return get_global_timer_value() / 100000;
+}
+
+u64 framebuffer_address = 0;
+
+void render(void* src, usize len) {
+  printf("render: addr=%x len=%d\n", src, len);
+  //memcpy(src,physical2virtual((void*)framebuffer_address), len);
+}
+
+void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
   printf("syscall_handler: syscall=%d\n", syscall);
   switch (syscall) {
     case 1:
       task_mark_finished(task_current);
+      break;
+    case 10:
+      task_grow_heap();
+      break;
+    case 110:
+      printf("syscall: printf msg=%s\n", a);
+      break;
+    case 200:
+      // fopen
+      //
+      printf("syscall: fopen\n");
+      fopen(a);
+      break;
+    case 202:
+      printf("syscall: fread\n");
+      fread(a, (usize)b, (usize)c, d);
+      break;
+    case 203:
+      printf("syscall: fseek\n");
+      fseek(a, (s64)b, (u32)c);
+      break;
+    case 204:
+      printf("syscall: ftell\n");
+      ftell(a);
+      break;
+    case 20:
+      printf("syscall: sleep\n");
+      sleep((u64)a);
+      break;
+    case 21:
+      printf("syscall: getticks\n");
+      getticks();
+      break;
+    case 30:
+      render(a, (usize)b);
       break;
   }
 }
@@ -2008,16 +2117,16 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
   task_idle = task_new_kernel((u64)idle_task);
   service_mouse = task_new_kernel((u64)mouse_service);
   service_keyboard = task_new_kernel((u64)keyboard_service);
-  // service_network = task_new_kernel((u64)network_service);
-  // service_dhcp = task_new_kernel((u64)dhcp_service);
-  // service_dns = task_new_kernel((u64)dns_service);
+  /* service_network = task_new_kernel((u64)network_service); */
+  /* service_dhcp = task_new_kernel((u64)dhcp_service); */
+  /* service_dns = task_new_kernel((u64)dns_service); */
   // task_new_kernel((u64)task_network);
-  task_new_kernel((u64)task1);
-  task_new_kernel((u64)task2);
+  /* task_new_kernel((u64)task1); */
+  // task_new_kernel((u64)task2);
 
   // Next would be to load an elf from disk and load it into memory as a
   // process. We can find a file on FAT32
-  fat32_context* fat32_ctx = fat32_initialize();
+  fat32_ctx = fat32_initialize();
   // Better if this would return a file that has size and buffer
   fat32_buffer* buffer = fat32_read_file(fat32_ctx, "TEST_APP");
 
@@ -2025,7 +2134,7 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
 
   elf_header* eh = buffer->data;
   if (eh->class != 2) {
-    printf("elf: only 64 bit supported\n");
+    printf("elf: class=%d only class 2 (64 bit) supported\n", eh->class);
     __asm__("hlt");
   }
 
@@ -2040,6 +2149,7 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
       printf("elf: offset=%x file_size=%x\n", ph[i].offset, ph[i].file_size);
       u64 offset = ph[i].vaddr - base_page;
       memcpy(&buffer->data[ph[i].offset], &p[offset], ph[i].file_size);
+      // TODO: for correctness the rest until mem_size should be nulled
     }
   }
 

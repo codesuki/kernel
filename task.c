@@ -131,8 +131,21 @@ task* task_new_user(pml4_entry* pml4, u64 entry_point) {
   // Point to user segments
   // We have to set RPL = 3
   // ref: Vol 3 3.4.2 Segment Selectors
+  //
+  // Pull this info from somewhere. Too magic.
   task->ss = 0x18 | 3;
   task->cs = 0x20 | 3;
+}
+
+u64 user_heap_end = 0x00007fffffffffff + 1 - 0x100000000;
+
+void task_grow_heap() {
+  for (int i = 0; i < 5; i++) {
+    memory* m = memory_remove();
+    pages_map_contiguous((pml4_entry*)task_current->cr3, user_heap_end,
+			 m->address, m->address + m->size);
+    user_heap_end += m->size;
+  }
 }
 
 // TODO: free memory
