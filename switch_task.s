@@ -4,7 +4,7 @@ global enable_syscalls
 enable_syscalls:
 	; write to model specific register for sysret
 	mov eax, 0
-	mov edx, 16 << 16
+	mov edx, 8 | 16 << 16
 	mov ecx, 0xc0000081	; IA32_STAR
 	wrmsr
 
@@ -18,15 +18,45 @@ enable_syscalls:
 	ret
 
 extern syscall_handler
+extern task_current
 global syscall_wrapper
 syscall_wrapper:
+	; this and the block at the end set the right segments if an interrupt
+	; comes in during a syscall and the scheduler tries to switch back to
+	; the process running the syscall the cs and ss will be read from the
+	; task struct which would be the user segments and hence a GP occurs.
+	; Could probably be cleaner but for now this works.
+	cli
+	push rdi
+	mov rdi, [task_current]
+	mov [rdi+19*8], cs
+	mov [rdi+20*8], ss
+	pop rdi
+	sti
+
 	; switch stack
 	push rcx		; contains rip
+	push r11		; contains eflags
+
+	push r9
+	pop rcx
 
 	call syscall_handler
 
+	;; sysret restores rip and rflags from these registers
+	pop r11
 	pop rcx
 	; switch stack
+
+	cli
+	push rdi
+	mov rdi, [task_current]
+	mov byte [rdi+19*8], 0x8
+	mov byte [rdi+20*8], 0x10
+	pop rdi
+	sti
+
+	; rax should have return value
 	o64 sysret
 
 global switch_task
