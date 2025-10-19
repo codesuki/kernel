@@ -75,3 +75,54 @@ cc_binary(
         "//user:user.ld",
     ],
 )
+
+cc_library(
+    name = "printf_app_lib",
+    srcs = ["printf.c"],
+    #    hdrs = ["stdlib.h"],
+    copts = [
+        "-ffreestanding",
+        #       "-mno-red-zone",
+        #       "-mgeneral-regs-only",
+        #        "-fno-pic",
+        "-std=c23",
+        "-m64",
+        "-rtlib=compiler-rt",
+        "-DMY_KERNEL",
+    ],
+    linkopts = ["-rtlib=compiler-rt"],
+    linkstatic = True,
+    deps = [
+        "//user",
+        "//user:lib",
+    ],
+)
+
+cc_binary(
+    name = "printf_app",
+    copts = [
+        "-ffreestanding",
+        #       "-mno-red-zone",
+        #       "-mgeneral-regs-only",
+        #        "-fno-pic",
+        "-std=c23",
+        "-m64",
+        "-fno-builtin",
+        "-rtlib=compiler-rt",
+        "-nodefaultlibs",
+    ],
+    linkopts = [
+        "-T $(location //user:user.ld)",
+        "-Wl,--no-dynamic-linker",
+        "-nostdlib",
+        "-fno-builtin",
+        "-nodefaultlibs",
+        "-rtlib=compiler-rt",
+        "-static",
+    ],
+    linkstatic = True,
+    deps = [
+        ":printf_app_lib",
+        "//user:user.ld",
+    ],
+)

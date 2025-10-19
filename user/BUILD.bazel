@@ -6,4 +6,46 @@ nasm_library(
     visibility = ["//visibility:public"],
 )
 
+cc_library(
+    name = "lib",
+    srcs = ["user.c"],
+    hdrs = ["user.h"],
+    copts = [
+        "-ffreestanding",
+        "-fno-stack-protector",
+        #       "-mno-red-zone",
+        #       "-mgeneral-regs-only",
+        #        "-fno-pic",
+        "-std=c23",
+        "-m64",
+        "-DMY_KERNEL",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":user",
+    ],
+)
+
+cc_library(
+    name = "lib_host",
+    srcs = ["user.c"],
+    hdrs = ["user.h"],
+    copts = [
+        #   "-ffreestanding",
+        #       "-mno-red-zone",
+        #       "-mgeneral-regs-only",
+        #        "-fno-pic",
+        "-std=c23",
+        "-m64",
+        "-O0",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "lib_test",
+    srcs = ["user_test.c"],
+    deps = [":lib_host"],
+)
+
 exports_files(["user.ld"])
