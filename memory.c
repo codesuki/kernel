@@ -815,6 +815,7 @@ void pages_init() {
 
 typedef struct memory_header memory_header;
 struct memory_header {
+  u8 checksum;
   u64 size;
   memory_header* next;
 };
@@ -853,6 +854,26 @@ memory heap_grow() {
   return new_memory;
 }
 
+memory heap_grow_bytes(u64 bytes) {
+  printf("heap_grow_bytes: bytes=%d\n");
+  // additive change. re-use heap_grow.
+  // heap_grow grows the heap by one page (2mb).
+  // Just call it as much as needed and return the right memory struct.
+
+  u64 num_frames = ((bytes + page_size) & ~(page_size - 1)) / page_size;
+
+  memory new_memory = heap_grow();
+
+  for (usize i = 1; i < num_frames; i++) {
+    memory m = heap_grow();
+    new_memory.size += m.size;
+  }
+
+  printf("heap_grow_bytes: address=%x size=%d\n", new_memory.address, new_memory.size);
+
+  return new_memory;
+}
+
 memory* heap_shrink() {
   return nullptr;
 }
@@ -862,7 +883,14 @@ void* malloc(u64 size) {
   bool second_try = false;
 top:
   // TODO: assert size > 0
-  printf("malloc: %d\n", size);
+  // 2*header because we want to be conservative for the case that we need to chop up memory and add a new header.
+  u64 actual_size = size + sizeof(memory_header) + sizeof(memory_header);
+  // memory_header is 16 bytes. Times 2 is 32 bytes. If we allocate 1 byte we
+  // have 32 bytes overhead.
+  // printf("malloc: allocating %d bytes for the requested %d bytes\n",
+  //	 actual_size, size);
+
+  printf("malloc:  size=%x size+header=%x\n", size, size + sizeof(memory_header));
   if (malloc_free_list == nullptr) {
     printf("malloc: free list is empty\n");
     // We ran out of heap space.
@@ -871,20 +899,18 @@ top:
     // none fits.
 
     // Reserve a 2mb page.
-    memory m = heap_grow();
+    memory m = heap_grow_bytes(size);
     // TODO: all these printfs should be converted to a debug logger.
     // printf("malloc: received %d bytes from kernel\n", m->size);
     memory_header* h = (memory_header*)(m.address);
+    h->checksum = 0x1c;
+    // Maybe put size without header here.
     h->size = m.size;
     h->next = nullptr;
     malloc_free_list = h;
   }
 
-  u64 actual_size = size + sizeof(memory_header) + sizeof(memory_header);
-  // memory_header is 16 bytes. Times 2 is 32 bytes. If we allocate 1 byte we
-  // have 32 bytes overhead.
-  // printf("malloc: allocating %d bytes for the requested %d bytes\n",
-  //	 actual_size, size);
+
 
   // First fit
   memory_header* m = malloc_free_list;
@@ -902,11 +928,11 @@ top:
     // the chop function which results in a no-op.
     if (m->size == actual_size) {
       u64 address = (u64)m;
-      // printf("malloc2 perfect: %x\n", (void*)(address));
+      printf("malloc2 perfect: %x\n", (void*)(address));
 
       // TODO: we don't need to do this anymore. It's the same type.
-      memory_header* h = (memory_header*)address;
-      h->size = actual_size;
+      //  memory_header* h = (memory_header*)address;
+      //  h->size = actual_size;
 
       // TODO: I am not removing this from the free list so I expect it to be
       // used twice. I.e. log will show perfect twice.
@@ -925,7 +951,16 @@ top:
       // }
 
       return (void*)(address + sizeof(memory_header));
-    } else {
+    }
+    // TODO: will cause infinite loop. I don't like any of the logic here.
+    /*else if (m->size < actual_size + sizeof(memory_header)) {
+      // It's not a perfect fit so we must create a new header which needs more
+      // memory.
+      // TODO: this will let us add a header with size 0. Waste.
+      continue;
+
+      } */
+    else {
       // We need to chop it up. Because the address is the address of the
       // struct, it needs to move.
 
@@ -950,11 +985,14 @@ top:
 
       u64 address = (u64)m;
 
-      // printf("malloc: found %d bytes slot to chop at %x\n", m->size,
-      // address);
+      printf("malloc: found %d bytes slot to chop at %x\n", m->size, address);
 
-      memory_header* moved_m = (memory_header*)(address + actual_size);
-      moved_m->size = m->size - actual_size;
+      memory_header* moved_m = (memory_header*)(address + actual_size - sizeof(memory_header));
+      // TODO: if size is smaller than actual_size;
+      // Probably that's why I set actual_size to have 2*sizeof header
+      //
+      moved_m->checksum = m->checksum;
+      moved_m->size = m->size - actual_size + sizeof(memory_header);
       moved_m->next = m->next;
 
       // If we are moving the actual first element, update it.
@@ -967,24 +1005,31 @@ top:
 
       // Allocate the space with a header and return the address after the
       // header.
+      // BUG:
+      // Due to the logic I don't like (as written above) the calculation here was wrong.
+      // h->size included the size of the next header which caused headers to be overwritten
       memory_header* h = (memory_header*)address;
-      h->size = actual_size;
+      h->size = actual_size - sizeof(memory_header);
 
-      // printf("malloc: current free list\n");
-      // for (memory_header* m = malloc_free_list; m != nullptr; m = m->next)
-      // {	printf("malloc: %x %d\n", m, m->size);
-      // }
+      // What's next pointing to?
+
+      printf("malloc: current free list\n");
+      for (memory_header* m = malloc_free_list; m != nullptr; m = m->next) {
+	printf("malloc: %x %d\n", m, m->size);
+      }
 
       return (void*)(address + sizeof(memory_header));
     }
   }
 
   if (second_try == false) {
-    memory m = heap_grow();
-    memory_header* h = (memory_header*)(m.address);
-    h->size = m.size;
+    second_try = true;
+    memory mem = heap_grow_bytes(size);
+    memory_header* h = (memory_header*)(mem.address);
+    h->checksum = 0x1c;
+    h->size = mem.size;
     h->next = nullptr;
-    malloc_free_list->next = h;
+    prev->next = h;
     goto top;
   }
 
@@ -1000,12 +1045,19 @@ void free(void* memory) {
   // size before the address.
   memory_header* h = (memory_header*)memory - 1;
 
+
+
   // Put it back into the free list.
   // Sort it by address so that merging is easier.
   // Hunch: I only have to check prev and next to see if they are mergable.
 
   u64 address = (u64)h;
+  printf("free: memory=%x\n", memory);
   printf("free: address=%x size=%d\n", address, h->size);
+    if (h->checksum != 0x1c) {
+    printf("free: checksum=%x", h->checksum);
+    panic("wanted checksum");
+  }
   printf("free: head=%x\n", malloc_free_list);
 
   memory_header* current = malloc_free_list;
@@ -1014,6 +1066,11 @@ void free(void* memory) {
     // TODO: having the address in here is waste because we already know it.
     if ((u64)current < (u64)address) {
       prev = current;
+      // error when accessing next here.
+      // For some reason there's an illegal address in here:
+      // 0xe9ff832000200120
+      // it should be ff in the front. so it's missing 23-24.. coincidentally I
+      // malloc 24.
       current = current->next;
       continue;
     }
@@ -1021,8 +1078,11 @@ void free(void* memory) {
   }
 
   // What is this state?
+  // It was the last allocated block? Can we get into this state?
   if (current == nullptr) {
+    printf("free: current became null\n");
   } else if (prev == nullptr) {  // address was before the first element
+    printf("free: prev == null\n");
     h->next = current;
     malloc_free_list = h;
   } else {  // address was somewhere in the middle
@@ -1035,7 +1095,7 @@ void free(void* memory) {
     // It will be cheaper if I re-use the headers because otherwise I write down
     // the size of the thing again.
 
-    // I don't even need a pointer in them because I can calculate it. I how how
+    // I don't even need a pointer in them because I can calculate it. I know how
     // far the next item is away. But I cannot decide between free and used
     // memory this way. I could certainly find the next header but wouldn't know
     // what to do with it.
@@ -1047,9 +1107,16 @@ void free(void* memory) {
 
     // Now current is larger than address.
     // Convert the header to a free list element.
-    prev->next = h;
-    h->next = current;
+    printf("free: h=%x current=%x prev=%x\n", h, current, prev);
 
+
+    printf("free: prev->next=%x h->next=%x\n", prev->next, h->next);
+    prev->next = h;
+    printf("free: prev->next=%x\n", prev->next);
+    h->next = current;
+    printf("free: h->next=%x\n", h->next);
+
+    printf("free: prev->next=%x h->next=%x\n", prev->next, h->next);
     // // Set head of list to smallest address. I assume the big free block is
     // // always at the end because we cut it from the front.
     // if (h < malloc_free_list) {
@@ -1057,8 +1124,8 @@ void free(void* memory) {
     // }
   }
 
-  // printf("free: current free list\n");
-  // for (memory_header* m = malloc_free_list; m != nullptr; m = m->next) {
-  //   printf("free: %x %d\n", m, m->size);
-  // }
+  printf("free: current free list\n");
+  for (memory_header* m = malloc_free_list; m != nullptr; m = m->next) {
+    printf("free: %x %d %x\n", m, m->size, m->next);
+  }
 }

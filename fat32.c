@@ -5,6 +5,7 @@
 #include "print.h"
 
 fat32_cluster_type fat32_identify_cluster(u32 cluster) {
+  //printf("fat32: cluster=%x type=%x\n", cluster, cluster & 0x0fffffff);
   if ((cluster & 0x0fffffff) == 0x0) {
     return empty;
   } else if ((cluster & 0x0fffffff) == 0x1) {
@@ -22,6 +23,7 @@ fat32_cluster_type fat32_identify_cluster(u32 cluster) {
 }
 
 fat32_cluster fat32_next_cluster(fat32_cluster cluster) {
+  //printf("fat32: next cluster: cluster=%d next=%d\n", cluster, cluster & 0x0fffffff);
   return cluster & 0x0fffffff;
 }
 
@@ -50,6 +52,32 @@ void fat32_read_cluster(fat32_context* ctx, u32 cluster, u16* buffer) {
 }
 
 fat32_buffer* fat32_read_file(fat32_context* ctx, u8* name) {
+  // todo: split filename and ending
+  // find dot. split.
+  // mutates so not nice.
+  // mutates so creates a bug.. I edited a string in doom.
+  // work with length and strncmp instead.
+
+  usize len;
+  u8* extension = strchr(name, '.');
+  if (extension == nullptr) {
+    extension = strchr(name, '\0');
+    len = strlen(name);
+  } else {
+
+    len = extension - name;
+    extension++;
+  }
+
+
+
+
+  // bug: we see this address to read: dst=0x00007ffffffffd74
+  // stack: 00007ffffffffb24
+  // checked the doom code an it's suppposed to be on the stack. butthen the size seems extreme.
+
+  printf("fat32: read file name=%.*s extension=%s\n", len, name, extension);
+
   // Scan to find specific file.
   fat32_directory_entry* e = ctx->root;
   while (e->name[0] != 0x00) {
@@ -62,12 +90,18 @@ fat32_buffer* fat32_read_file(fat32_context* ctx, u8* name) {
     u32 cluster = (e->first_cluster_high << 16) | e->first_cluster_low;
     printf("fat32: cluster=%d\n", cluster);
 
-    if (strncmp(e->name, name, strlen(name))) {
+    if (strcasencmp(e->name, name, len) &&
+	strcasencmp(e->extension, extension, strlen(extension))) {
+      printf("fat32: found file\n");
       break;
     }
 
+
+
     e++;
   }
+
+  // TODO: misses found check. even if nothing is found it reads something
 
   fat32_buffer* buffer = malloc(sizeof(*buffer));
   buffer->data = malloc(e->size_in_bytes);
@@ -80,7 +114,7 @@ fat32_buffer* fat32_read_file(fat32_context* ctx, u8* name) {
 
   while (fat32_identify_cluster(ctx->fat[cluster]) != last) {
     cluster = fat32_next_cluster(ctx->fat[cluster]);
-    printf("fat32: cluster=%d\n", cluster);
+    //printf("fat32: cluster=%d\n", cluster);
     fat32_read_cluster(ctx, cluster, (u16*)((u8*)buffer->data + total));
     total += fat32_cluster_size(ctx->boot_record);
   }
@@ -120,6 +154,7 @@ void fat32_print_boot_record(fat32_boot_record* br) {
 	 br->extended_boot_record.volume_label);
   printf("fat32: system_identifier=%.*s\n", 8,
 	 br->extended_boot_record.system_identifier);
+  printf("fat32: fat_size=%d\n", br->extended_boot_record.sectors_per_fat);
 }
 
 fat32_context* new_context() {
@@ -182,11 +217,20 @@ fat32_context* fat32_initialize() {
 		 ctx->boot_record->bios_parameter_block.bytes_per_sector;
   ctx->fat = malloc(fat_size);
 
-  ata_read_sector(0,
-		  ctx->boot_record->bios_parameter_block.num_reserved_sectors,
-		  (u16*)ctx->fat);
+  /* ata_read_sector(0, */
+  /*		  ctx->boot_record->bios_parameter_block.num_reserved_sectors, */
+  /*		  (u16*)ctx->fat); */
+
+
+
+  ata_read_sectors(
+      0, ctx->boot_record->bios_parameter_block.num_reserved_sectors,
+      ctx->boot_record->extended_boot_record.sectors_per_fat, (u16*)ctx->fat);
+
+
   printf("fat32: cluster0=%x (fat_id) cluster1=%x (end of chain marker)\n",
 	 ctx->fat[0], ctx->fat[1]);
+
 
   // Read whole index into memory.
   // For now I only support 1 cluster.

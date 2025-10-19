@@ -27,6 +27,32 @@ bool strncmp(char* s1, char* s2, int n) {
   return true;
 }
 
+bool strcasencmp(char* s1, char* s2, int n) {
+  for (int i = 0; i < n; i++) {
+    char c1 = s1[i] >= 97 ? s1[i] - 32 : s1[i];
+    char c2 = s2[i] >= 97 ? s2[i] - 32 : s2[i];
+    if (c1 != c2) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// fails to find 0
+ u8* strchr(u8* str, u8 ch) {
+   while(1){
+	if (*str == ch) {
+	    return str;
+	}
+	if (*str == '\0') {
+	    break;
+	}
+	str++;
+    }
+  return nullptr;
+}
+
+
 u32 strlen(u8* str) {
   u32 len = 0;
   while (*str++ != '\0') {
@@ -47,6 +73,7 @@ bool memcmp(void* s1, void* s2, usize n) {
 
 // TODO: optimize by copying bigger blocks at once.
 void memcpy(void* src, void* dst, usize len) {
+  printf("memcpy: src=%x dst=%x len=%d\n", src, dst, len);
   for (int i = 0; i < len; i++) {
     ((u8*)dst)[i] = ((u8*)src)[i];
   }
