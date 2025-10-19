@@ -710,8 +710,11 @@ void schedule() {
       break;
     }
 
-    // printf("schedule: switching to task: %x at %x\n", next_task,
-    //	   next_task->eip);
+    printf("schedule: switching to task: %x at %x\n", next_task,
+	   next_task->rip);
+    printf("interrupt_handler: switching cs=%d ss=%d\n", next_task->cs,
+	   next_task->ss);
+
     task_current = next_task;
     // We call sti inside switch_task
     // asm volatile("sti");
@@ -731,6 +734,7 @@ void local_apic_eoi() {
 
 // regs is passed via rdi
 void interrupt_handler(interrupt_registers* regs) {
+  printf("interrupt_handler: %d rsp=%x\n", regs->int_no, regs->rsp);
   // Timer IRQ
   if (regs->int_no == IRQ_TIMER) {
     // This is our schedule timer.

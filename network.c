@@ -1167,9 +1167,9 @@ void dns_service() {
       case dns_response:
 	// We got a response from the network stack.
 	struct dns_response* resp = msg.data;
-	// printf("dns_service: response for id %d address %d.%d.%d.%d\n",
-	//        resp->id, resp->address[0], resp->address[1],
-	//        resp->address[2], resp->address[3]);
+	printf("dns_service: response for id %d address %d.%d.%d.%d\n",
+	       resp->id, resp->address[0], resp->address[1],
+	       resp->address[2], resp->address[3]);
 	message_queue* queue = dns_requests[resp->id];
 	if (queue != nullptr) {
 	  message_send(queue, dns_response, resp);

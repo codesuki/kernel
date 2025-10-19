@@ -71,9 +71,11 @@ bool message_peek(message_queue* queue) {
 // Let's replace 'wait_for_mouse_data'.
 void message_send(message_queue* queue, message_type_t type, void* data) {
   // printf("message_send\n");
-  // printf("message_send %d\n", message_peek(*head));
+  // printf("message_send: %d\n", message_peek(*head));
   //  alloc message or get from pool.
   //  add to queue
+
+  printf("message_send: queue=%x type=%d data=%x\n", queue, type, data);
   message* msg = malloc(sizeof(*msg));
 
   msg->next = nullptr;
@@ -102,6 +104,7 @@ void message_receive(message_queue* queue, message* dst) {
       *queue->head = m->next;
       dst->type = m->type;
       dst->data = m->data;
+      printf("message_receive: cleaning up message m=%x\n", m);
       free(m);
       return;
     }
