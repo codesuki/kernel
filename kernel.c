@@ -1845,8 +1845,8 @@ u64 getticks() {
 u64 framebuffer_address = 0;
 
 void render(void* src, usize len) {
-  printf("render: addr=%x len=%d\n", src, len);
-  //memcpy(src,physical2virtual((void*)framebuffer_address), len);
+  // printf("render: addr=%x len=%d\n", src, len);
+  memcpy(src,physical2virtual((void*)framebuffer_address), len);
 }
 
 void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
