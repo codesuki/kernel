@@ -224,6 +224,8 @@ void task_update_context(task* task, interrupt_registers* regs) {
   task->r14 = regs->r14;
   task->r15 = regs->r15;
   task->rflags = regs->rflags;
+  task->cs = regs->cs;
+  task->ss = regs->ss;
 
   // printf("task after\n");
   // print_task(task);
@@ -252,6 +254,8 @@ void update_regs_from_task(task* task, interrupt_registers* regs) {
   regs->r14 = task->r14;
   regs->r15 = task->r15;
   regs->rflags = task->rflags;
+  regs->cs = task->cs;
+  regs->ss = regs->ss;
 
   // printf("regs after\n");
   // print_regs(regs);

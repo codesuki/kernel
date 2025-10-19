@@ -21,19 +21,6 @@ extern syscall_handler
 extern task_current
 global syscall_wrapper
 syscall_wrapper:
-	; this and the block at the end set the right segments if an interrupt
-	; comes in during a syscall and the scheduler tries to switch back to
-	; the process running the syscall the cs and ss will be read from the
-	; task struct which would be the user segments and hence a GP occurs.
-	; Could probably be cleaner but for now this works.
-	cli
-	push rdi
-	mov rdi, [task_current]
-	mov [rdi+19*8], cs
-	mov [rdi+20*8], ss
-	pop rdi
-	sti
-
 	; switch stack
 	push rcx		; contains rip
 	push r11		; contains eflags
@@ -47,14 +34,6 @@ syscall_wrapper:
 	pop r11
 	pop rcx
 	; switch stack
-
-	cli
-	push rdi
-	mov rdi, [task_current]
-	mov byte [rdi+19*8], 0x8
-	mov byte [rdi+20*8], 0x10
-	pop rdi
-	sti
 
 	; rax should have return value
 	o64 sysret
