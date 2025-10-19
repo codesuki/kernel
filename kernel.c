@@ -2132,7 +2132,8 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
   // process. We can find a file on FAT32
   fat32_ctx = fat32_initialize();
   // Better if this would return a file that has size and buffer
-  fat32_buffer* buffer = fat32_read_file(fat32_ctx, "TEST_APP");
+  // TODO: error on fail not found, long filename support
+  fat32_buffer* buffer = fat32_read_file(fat32_ctx, "DOOM");
 
   printf("fat32: data=%x\n", buffer->data);
 

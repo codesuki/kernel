@@ -61,13 +61,14 @@ run: $(ISO)
 	-hda hdd.img \
 	-serial stdio
 #	-monitor stdio
+
 	#-drive id=disk,file=hdd.img,if=none -device ahci,id=ahci -device ide-hd,drive=disk,bus=ahci.0 \
 # -machine q35 # for PCIe
 	#-netdev vmnet-bridged,id=vmnet,ifname=en0 -device rtl8139,netdev=vmnet \
 
 
 debug: $(ISO)
-	qemu-system-x86_64 -d int -s -S -no-reboot \
+	qemu-system-x86_64 -d int -s -S -no-reboot -no-shutdown \
 	-cdrom $(ISO) \
 	-boot d \
 	-netdev tap,id=vmnet,ifname=tap0,script=no,downscript=no -device rtl8139,netdev=vmnet,mac=52:54:00:12:34:56 \
@@ -99,12 +100,22 @@ $(KERNEL): linker.ld
 %.o: %.c $(DEPDIR)/%.d | $(DEPDIR)
 	$(CC) -c $(CFLAGS) $(CPPFLAGS) $(DEPFLAGS) $< -o $@
 
+.PHONY: doom
+doom:
+	bazel build --platforms=//:my_kernel --extra_execution_platforms=//:my_host --compilation_mode=dbg //applications/doom:doom
+	cp -f bazel-bin/applications/doom/doom .
+
 # use mtools to build a fat32 disk image
-hdd.img: README.md
-	dd if=/dev/zero of=hdd.img bs=1M count=20
+hdd.img: README.md doom test_app printf_app
+	dd if=/dev/zero of=hdd.img bs=512 count=35000
+#	mformat -t 2 -h 2 -s 2520 -F -i hdd.img ::
 	mformat -F -i hdd.img ::
 	mcopy -i hdd.img README.md ::
-	mcopy -i hdd.img test_app ::
+#	mcopy -i hdd.img test_app ::
+#	mcopy -i hdd.img printf_app ::
+	mcopy -i hdd.img doom ::
+	mcopy -i hdd.img DOOM2.WAD ::
+
 
 $(DEPDIR): ; @mkdir -p $@
 
