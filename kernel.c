@@ -1940,6 +1940,7 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
 
 	// type
 	// 1: available RAM
+	// 2: reserved
 	// 3: usable memory containing ACPI information
 	// 4: reserved memory (needs to be preserved during hibernation)
 	// 5: bad RAM
@@ -2082,22 +2083,37 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
   // Make message_receive time out.
   // Encapsulate queues in a struct.
   // Paging, virtual memory for malloc.
+  // Load user space process.
   //
   // Issues:
   // Lots of addresses hardcoded, HPET for example.
   // Read everything from the ACPI tables.
   // Improve network transmit code, i.e. interrupt based, solve race.
+  // Scheduler schedules idle task if other tasks are ready.
+  // Different outputs for kernel and user task would be good.
+  //
+  // Questions:
+  // How can I set a breakpoint in a user process?
+  // Why is a page fault not printed when it happens in user mode?
   //
   // Next:
-  // Load some user space process?
+  // Display something graphical.
   //
-  // Somehow register for specific messages.
+  // 1. Somehow register for specific messages. Why is this problem? It's
+  // connected to aync operations. Currently I send a message and then wait for
+  // a response. Possibly with timeout. Is this a problem? If the code is
+  // sequential it shoudln't be. Can processes send messages between each other?
+  // I am doing this with dns and dhcp. This only works because they are both in
+  // kernel space.
+
+  // 2. build doom
   // 3. extract more to separate files
   // 4. tasks/processes that have their own address space
   // 5. keyboard commands?
   // 6. two displays? kernel log and keyboard command console?
   // 7. window system?
   // 8. enable more cpus
+  // 9.
 
   // What kind of drivers are there?
   // Timer driver?
