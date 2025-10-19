@@ -637,7 +637,7 @@ void schedule() {
 
     task* t = task_current->next;
     // If there is just one task (scheduler?) this will not run.
-    for (; t != task_current; t = t->next) {
+   do {
       // TODO: how to get rid of all these exceptions?
       // scheduler and idle task are just always there and they are invoked by
       // us. The scheduler will not schedule itself. The idle task could
@@ -652,12 +652,12 @@ void schedule() {
       // scheduler. If we want, we need to move this down.
       if (t == task_scheduler) {
 	// printf("scheduler: this is the scheduler itself\n");
-	continue;
+	goto next;
       }
 
       if (t == task_idle) {
 	// printf("scheduler: this is the idle task\n");
-	continue;
+	goto next;
       }
 
       if (t->state == blocked) {
@@ -691,7 +691,7 @@ void schedule() {
 	  next_task = t;
 	  break;
 	}
-	continue;
+	goto next;
       }
 
       // // This task is sleeping
@@ -708,12 +708,15 @@ void schedule() {
       // sleeping.
       next_task = t;
       break;
-    }
 
-    printf("schedule: switching to task: %x at %x\n", next_task,
-	   next_task->rip);
-    printf("interrupt_handler: switching cs=%d ss=%d\n", next_task->cs,
-	   next_task->ss);
+   next:
+      t = t->next;
+   } while(t != task_current->next);
+
+   //printf("schedule: switching to task: %x at %x\n", next_task,
+   //	   next_task->rip);
+   //printf("interrupt_handler: switching cs=%d ss=%d\n", next_task->cs,
+   //	   next_task->ss);
 
     task_current = next_task;
     // We call sti inside switch_task
@@ -734,7 +737,7 @@ void local_apic_eoi() {
 
 // regs is passed via rdi
 void interrupt_handler(interrupt_registers* regs) {
-  printf("interrupt_handler: %d rsp=%x\n", regs->int_no, regs->rsp);
+  // printf("interrupt_handler: %d rsp=%x\n", regs->int_no, regs->rsp);
   // Timer IRQ
   if (regs->int_no == IRQ_TIMER) {
     // This is our schedule timer.
