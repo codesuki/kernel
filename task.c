@@ -112,9 +112,9 @@ task* task_new_user(pml4_entry* pml4, u64 entry_point) {
   // allocate physical memory
   memory* m = memory_remove();
   // TODO: Do stack setup here.
-  const u64 stack_end = 0x00007fffffffffff - m->size * 2;
+  const u64 stack_end = 0x00007fffffffffff - m->size + 1;
   // map it to the heap
-  printf("task_new_user: virt=%x phys_start=%x phys_end=%x", stack_end,
+  printf("task_new_user: virt=%x phys_start=%x phys_end=%x\n", stack_end,
 	 m->address, m->address + m->size);
   pages_map_contiguous(pml4, stack_end, m->address, m->address + m->size);
 
