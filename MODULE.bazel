@@ -20,6 +20,28 @@ bazel_dep(name = "toolchains_llvm", version = "1.5.0")
 
 llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm")
 llvm.toolchain(
+    name = "llvm_toolchain_host",
+    # exec_arch = "aarch64",
+    # exec_os = "darwin",
+    llvm_version = "21.1.0",
+    #    llvm_version = "19.1.7",
+    #    distribution = "LLVM-20.1.2-macOS-ARM64.tar.xz",
+    #target_arch = "amd64",
+    #target_os = "linux",
+)
+llvm.extra_exec_compatible_with(
+    name = "llvm_toolchain_host",
+    constraints = ["@//:host_env"],
+)
+llvm.extra_target_compatible_with(
+    name = "llvm_toolchain_host",
+    constraints = ["@//:host_env"],
+)
+use_repo(llvm, "llvm_toolchain_host")
+
+register_toolchains("@llvm_toolchain_host//:all")
+
+llvm.toolchain(
     name = "llvm_toolchain",
     # exec_arch = "aarch64",
     # exec_os = "darwin",
@@ -35,7 +57,7 @@ llvm.toolchain(
 )
 llvm.extra_target_compatible_with(
     name = "llvm_toolchain",
-    constraints = ["@//:myos"]
+    constraints = ["@//:kernel_env"],
 )
 llvm.sysroot(
     name = "llvm_toolchain",

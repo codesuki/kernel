@@ -1,5 +1,5 @@
-load("@rules_nasm//:defs.bzl", "nasm_library")
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+load("@rules_nasm//:defs.bzl", "nasm_library")
 
 # cc_binary(
 #     name = "test_binary",
@@ -36,8 +36,11 @@ cc_library(
         #        "-fno-pic",
         "-std=c23",
         "-m64",
+        "-rtlib=compiler-rt",
     ],
+    linkopts = ["-rtlib=compiler-rt"],
     #    srcs = ["test.c"],
+    linkstatic = True,
     deps = [
         ":main_asm",
     ],
@@ -45,9 +48,25 @@ cc_library(
 
 cc_binary(
     name = "test_app",
+    copts = [
+        "-ffreestanding",
+        #       "-mno-red-zone",
+        #       "-mgeneral-regs-only",
+        #        "-fno-pic",
+        "-std=c23",
+        "-m64",
+        "-fno-builtin",
+        "-rtlib=compiler-rt",
+        "-nodefaultlibs",
+    ],
     linkopts = [
         "-T $(location //user:user.ld)",
         "-Wl,--no-dynamic-linker",
+        "-nostdlib",
+        "-fno-builtin",
+        "-nodefaultlibs",
+        "-rtlib=compiler-rt",
+        "-static",
     ],
     linkstatic = True,
     deps = [
