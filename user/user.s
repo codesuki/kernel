@@ -27,7 +27,8 @@ _printf:
 	push rcx
 
 	pop r8
-	pop rcx
+	; rcx is overridden by syscall so we save it
+	pop r9
 	pop rdx
 	pop rsi
 
@@ -43,7 +44,8 @@ _heap_grow:
 	push rcx
 
 	pop r8
-	pop rcx
+	; rcx is overridden by syscall so we save it
+	pop r9
 	pop rdx
 	pop rsi
 
@@ -59,7 +61,8 @@ _exit:
 	push rcx
 
 	pop r8
-	pop rcx
+	; rcx is overridden by syscall so we save it
+	pop r9
 	pop rdx
 	pop rsi
 
@@ -74,7 +77,8 @@ _fopen:
 	push rcx
 
 	pop r8
-	pop rcx
+	; rcx is overridden by syscall so we save it
+	pop r9
 	pop rdx
 	pop rsi
 

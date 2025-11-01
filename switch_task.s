@@ -15,6 +15,12 @@ enable_syscalls:
 	mov ecx, 0xc0000082	; IA32_LSTAR
 	wrmsr
 
+	; write rflags mask to disable interrupts on syscall
+	mov edx, 0
+	mov eax, 1 << 9
+	mov ecx, 0xc0000084	; IA32_FMASK
+	wrmsr
+
 	ret
 
 extern syscall_handler
@@ -170,7 +176,15 @@ switch_task:
 	; Should maybe initialize differently.
 	; Also, the new schedule code disables interrupts and we want to enable
 	; them again.
-	sti
+
+
+	; So here it goes. This sti enabled interrupts in syscalls that had
+	;interrupts disabled once they were switched once. Because there is no
+	;interrupt stack set I probably get the exception. It would also work if
+	;I had a kernel stack per process. Then the interrupt would run inside
+	;that, which is not super nice but maybe ok.
+
+	;sti
 	iretq
 
 ;; https://stackoverflow.com/a/48597025

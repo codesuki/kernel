@@ -103,7 +103,7 @@ typedef struct idt_ptr_struct idt_ptr_t;
 // gdt_entry_t gdt_entries[6];
 
 idt_ptr_t idt;
-idt_entry_t idt_entries[256] = {0};
+idt_entry_t idt_entries[256]  __attribute__((aligned(16))) = {0};
 
 // tss_t tss;
 
@@ -121,6 +121,7 @@ extern int isr0;         // divide error, no error code, fault
 extern void isr3(void);  // breakpoint, no error code, trap
 extern void isr4(void);  // overflow, no error code, trap
 extern void isr8(void);
+extern void isr10(void);
 extern int isr11(void);   // segment not present
 extern int isr12(void);   // stack-segment fault, error code, fault
 extern void isr13(void);  // general protection fault, error code, fault
@@ -864,9 +865,9 @@ void idt_setup() {
   idt_set_gate(7, 0, 0x08, 0x0E);
   idt_set_gate(8, (u64)isr8, 0x08, 0x8E);
   idt_set_gate(9, 0, 0x08, 0x0E);
-  idt_set_gate(10, 0, 0x08, 0x0E);
-  idt_set_gate(11, (u64)isr11, 0x08, 0x0E);
-  idt_set_gate(12, (u64)isr12, 0x08, 0x0E);
+  idt_set_gate(10, (u64)isr10, 0x08, 0x8E);
+  idt_set_gate(11, (u64)isr11, 0x08, 0x8E);
+  idt_set_gate(12, (u64)isr12, 0x08, 0x8E);
   idt_set_gate(13, (u64)isr13, 0x08, 0x8E);
   idt_set_gate(14, (u64)isr14, 0x08, 0x8E);
   idt_set_gate(15, 0, 0x08, 0x0E);
@@ -905,7 +906,7 @@ void idt_set_gate(u32 interrupt, u64 offset, u16 selector, u8 type_attr) {
 
   idt_entries[interrupt].selector = selector;
 
-  idt_entries[interrupt].attributes.raw = type_attr << 8;
+  idt_entries[interrupt].attributes.raw = type_attr << 8 | 1;
 
   // idt_entries[interrupt].attributes.ist = 1;
   // idt_entries[interrupt].zero = 0;}

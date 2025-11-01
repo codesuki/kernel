@@ -253,13 +253,20 @@ void init_gdt() {
   gdt[4].l = 1;    // long mode
   gdt[4].p = 1;    // present
   gdt[4].s = 1;    // code / data segment
-  gdt[4].dpl = 3;  // level 3 /   tss
+  gdt[4].dpl = 3;  // level 3 / tss
 
+  // Observation: actually trying to use the interrupt stack causes a TS fault.
   void* interrupt_stack = memory_4kb_remove();
+  void* kernel_stack = memory_4kb_remove();
 
   tss* tss = memory_4kb_remove();
-  tss->rsp0 = physical_memory_offset + (u64)interrupt_stack;
 
+  u64 _4kb = 0x1000;
+  tss->rsp0 = physical_memory_offset + (u64)kernel_stack + _4kb;
+  printf("init_gdt: kernel_stack=%x\n",
+	 physical_memory_offset + (u64)kernel_stack);
+
+  tss->ist1 = physical_memory_offset + (u64)interrupt_stack + _4kb;
   printf("init_gdt: interrupt_stack=%x\n",
 	 physical_memory_offset + (u64)interrupt_stack);
 
@@ -269,8 +276,9 @@ void init_gdt() {
 
   tss_entry* tss_e = (tss_entry*)&gdt[5];
   tss_e->attributes.p = 1;
-  tss_e->attributes.dpl = 1;
+  tss_e->attributes.dpl = 0;
   tss_e->attributes.type = 9;  // set necessary bits 1 and busy bit 0.
+  tss_e->attributes.limit = sizeof(tss_entry) - 1;
   // ref: vol 3 9.2.2 figure 9-3
   // ref: even better: vol 3 3.5 table 3-2
   tss_e->base_1 = (u64)tss_virtual & 0xffff;

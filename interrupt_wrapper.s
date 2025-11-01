@@ -118,6 +118,7 @@ isr_wrapper:
 	;; Remove error code and interrupt number from the stack.
 	add rsp, 2*8
 
-	;; Re-enable hardware interrupts that we disabled with cli.
-	sti
+	; Re-enable hardware interrupts that we disabled with cli.
+	; TODO: do we really want this? Shouldn't this come from rflags anyway?
+	; sti
 	iretq

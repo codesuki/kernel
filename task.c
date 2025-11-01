@@ -255,7 +255,7 @@ void update_regs_from_task(task* task, interrupt_registers* regs) {
   regs->r15 = task->r15;
   regs->rflags = task->rflags;
   regs->cs = task->cs;
-  regs->ss = regs->ss;
+  regs->ss = task->ss;
 
   // printf("regs after\n");
   // print_regs(regs);
