@@ -11,6 +11,7 @@
 // 0x8086 Intel
 // - 0x1237 440FX - 82441FX PMC [Natoma]
 // - 0x7000 82371SB PIIX3 ISA [Natoma/Triton II]
+// - 0x2415 Intel ICH
 // 0x1234 Bochs
 // - 0x1111 Bochs Graphic Adapter
 // 0x10ec Realtek
@@ -60,8 +61,29 @@ u8* pci_device_name(u32 vendor, u32 device) {
   switch (vendor) {
     case 0x8086:
       switch (device) {
+	case 0x1237:
+	  return "440FX - 82441FX PMC [Natoma]";
+	case 0x7000:
+	  return "PIIX3 ISA";
 	case 0x7010:
-	  return "PIIX3";
+	  return "PIIX3 IDE";
+	case 0x7113:
+	  return "PIIX4 ACPI";
+	case 0x2415:
+	  return "ICH";
+	case 0x2922:
+	  return "82801IR/IO/IH (ICH9R/DO/DH) 6 port SATA Controller [AHCI "
+		 "mode]";
+      }
+    case 0x10ec:
+      switch (device) {
+	case 0x8139:
+	  return "RTL-8100/8101L/8139 PCI Fast Ethernet Adapter";
+      }
+    case 0x1234:
+      switch (device) {
+	case 0x1111:
+	  return "Bochs Graphic Adapter";
       }
   }
   return "unknown";
@@ -81,6 +103,22 @@ u8* pci_sub_class(u32 class) {
       return "IDE controller";
   }
   return "unknown";
+}
+
+void sine(u16* b) {
+  u32 sample_rate = 48000;
+  u32 freq = 400;
+  u32 duration = 1;  // in sec
+  u32 num_samples = duration * sample_rate;
+  u32 pi = 3.14;
+  u32 amp = 0x2000;
+  // pcm samples are 16bit
+
+  // u16* samples = memory_remove();
+  for (u32 i = 0; i < num_samples; i++) {
+    int period = sample_rate / freq;
+    b[i] = (i % period) < (period / 2) ? amp : -amp;
+  }
 }
 
 void pci_enumerate() {
@@ -238,6 +276,263 @@ void pci_enumerate() {
 		// answer.raw = inl(PCI_CONFIG_DATA);
 		// printf("pci: bar=%d address=%x\n", bar, answer.raw);
 	      }
+	    }
+	  }
+	} else if (h0.fields.vendor_id == PCI_VENDOR_INTEL &&
+		   h0.fields.device_id == 0x2415) {
+	  // sound
+
+	  if (h3.fields.header_type == 0x0) {
+	    a.bits.offset = 4 * 4;
+	    outl(PCI_CONFIG_ADDRESS, a.raw);
+	    pci_config_register_4 h4;
+	    h4.raw = inl(PCI_CONFIG_DATA);
+
+	    if (h4.io_space.is_io_space) {
+	      /*
+	       * PCI Configuration Map (Audio-D31:F5)
+	       *
+	       * Offset: 00h-01h
+	       * Mnemonic: VID
+	       * Register: Vendor Identification
+	       * Default: 8086h
+	       * Access: RO
+	       *
+	       * Offset: 02h-03h
+	       * Mnemonic: DID
+	       * Register: Device Identification
+	       * Default: 2415h (ICH: 82801AA), 2425h (ICH0: 82801AB)
+	       * Access: RO
+	       *
+	       * Offset: 04h-05h
+	       * Mnemonic: PCICMD
+	       * Register: PCI Command
+	       * Default: 0000
+	       * Access: R/W
+	       *
+	       * Offset: 06h-07h
+	       * Mnemonic: PCISTA
+	       * Register: PCI Device Status
+	       * Default: 0280h
+	       * Access: R/WC
+	       *
+	       * Offset: 08h
+	       * Mnemonic: RID
+	       * Register: Revision Identification
+	       * Default: Note 1
+	       * Access: RO
+	       *
+	       * Offset: 09h
+	       * Mnemonic: PI
+	       * Register: Programming Interface
+	       * Default: 00
+	       * Access: RO
+	       *
+	       * Offset: 0Ah
+	       * Mnemonic: SCC
+	       * Register: Sub Class Code
+	       * Default: 01h
+	       * Access: RO
+	       *
+	       * Offset: 0Bh
+	       * Mnemonic: BCC
+	       * Register: Base Class Code
+	       * Default: 04h
+	       * Access: RO
+	       *
+	       * Offset: 0Eh
+	       * Mnemonic: HEDTPY
+	       * Register: Header Type
+	       * Default: 00
+	       * Access: RO
+	       *
+	       * Offset: 10h-13h
+	       * Mnemonic: NAMBAR
+	       * Register: Native Audio Mixer Base Address
+	       * Default: 00000001h
+	       * Access: R/W
+	       *
+	       * Offset: 14h-17h
+	       * Mnemonic: NABMBAR
+	       * Register: Native Audio Bus Mastering Base Address
+	       * Default: 00000001h
+	       * Access: R/W
+	       *
+	       * Offset: 18h-1Bh
+	       * Mnemonic: ?
+	       * Register: Reserved
+	       * Default: 00000001h
+	       * Access: ?
+	       *
+	       * Offset: 1Ch-2Bh
+	       * Mnemonic: ?
+	       * Register: Reserved
+	       * Default: ?
+	       * Access: ?
+	       *
+	       * Offset: 2Ch-2Dh
+	       * Mnemonic: SVID
+	       * Register: Subsystem Vendor ID
+	       * Default: 0000h
+	       * Access: Write-Once
+	       *
+	       * Offset: 2Eh-2Fh
+	       * Mnemonic: SID
+	       * Register: Subsystem ID
+	       * Default: 0000h
+	       * Access: Write-Once
+	       *
+	       * Offset: 30h?3Bh
+	       * Mnemonic: ?
+	       * Register: Reserved
+	       * Default: ?
+	       * Access: ?
+	       *
+	       * Offset: 3Ch
+	       * Mnemonic: INTR_LN
+	       * Register: Interrupt Line
+	       * Default: 00h
+	       * Access: R/W
+	       *
+	       * Offset: 3Dh
+	       * Mnemonic: INTR_PN
+	       * Register: Interrupt Pin
+	       * Default: 02h
+	       * Access: RO
+	       *
+	       * Offset: 3Eh-FFh
+	       * Mnemonic: -
+	       * Register: Reserved
+	       * Default: -
+	       * Access: -
+	       */
+
+	      printf("pci: bar0 uses ports address=%x\n", h4.io_space.address);
+
+	      // I guess first I have to enable IO space and bus mastering
+	      // again.
+
+	      // Read command register, enable bus master and io and write back.
+	      a.bits.offset = 0x4;
+	      outl(PCI_CONFIG_ADDRESS, a.raw);
+	      pci_config_register_1 h1;
+	      h1.raw = inl(PCI_CONFIG_DATA);
+	      /* printf("pci status: %x, command: %x, bus master: %d\n", */
+	      /*        h1.fields.status, h1.fields.command, */
+	      /*        h1.fields.command_bits.bus_master); */
+
+	      h1.fields.command_bits.bus_master = 1;
+	      h1.fields.command_bits.io_space = 1;
+	      outl(PCI_CONFIG_ADDRESS, a.raw);
+	      outl(PCI_CONFIG_DATA, h1.raw);
+
+	      // Now what's next?
+	      // 1. Check the volume
+	      // 2. Transfer data
+	      // Does this work without interrupts? How would I move the idx?
+
+	      // But before all that we need to get the 2 BARs
+	      //
+	      // Native Audio Mixer Base Address
+	      // offset 0x10
+	      //
+	      // "Native Audio Mixer and Modem codec I/O registers are located
+	      // from 00h to 7Fh and reside in the codec."
+	      //
+	      // ref: 12.1.10 ICH0
+	      // https://web.archive.org/web/20070219060141/http://download.intel.com/design/chipsets/datashts/29065503.pdf
+
+	      a.bits.offset = 0x10;
+	      outl(PCI_CONFIG_ADDRESS, a.raw);
+	      pci_config_register_4_ac97 h4;
+	      h4.raw = inl(PCI_CONFIG_DATA);
+
+	      // 0: reset = write any value to perform reset
+	      // 2: master volume = set to 0xf0f
+
+	      u32 bar0 =
+		  h4.raw & 0xFFFFFFFC;  // h4.io_space.address << 8; // NAMBAR:
+					// Native Audio Mixer Base Address
+	      printf("ac97: mixer base=%x\n", bar0);
+
+	      outw(bar0 + 0, (u16)255);
+
+	      u16 master_volume = inw(bar0 + 2);
+
+	      printf("master volume=%b\n", master_volume);
+
+	      outw(bar0 + 2, (u16)0x0);
+
+	      master_volume = inw(bar0 + 2);
+
+	      printf("master volume=%b\n", master_volume);
+
+	      u16 pcm_volume = inw(bar0 + 0x18);
+	      printf("pcm volume=%b\n", pcm_volume);
+	      outw(bar0 + 0x18, pcm_volume & ~(1 << 15));
+	      pcm_volume = inw(bar0 + 0x18);
+	      printf("pcm volume=%b\n", pcm_volume);
+	      // Native Audio Bus Mastering Base Address
+	      // offset 14
+	      //
+	      // "The Bus Master registers are located from offset + 00h to
+	      // offset + 51h and reside in the AC97 controller"
+	      a.bits.offset = 0x14;
+	      outl(PCI_CONFIG_ADDRESS, a.raw);
+	      pci_config_register_4_ac97 h5;
+	      h5.raw = inl(PCI_CONFIG_DATA);
+	      u32 bar1 =
+		  h5.raw &
+		  0xFFFFFFFC;  // NABMBAR: Native Audio Bus Mastering Address
+
+	      printf("Bus Mastering Adress: %x\n", bar1);
+
+	      // The first few registers are interesting. They control the
+	      // buffers to send audio data.
+	      // There's a status and command register further down. Maybe those
+	      // start output?
+
+	      // Let's just play the sound here.
+
+	      // A descriptor consists of an address, a count and a flag that
+	      // signals the last descriptor.
+	      // It needs to be 64kbyte aligned. Max size for count is 64kbyte.
+	      // To send all field must be 0. Smallest size is 1.
+
+	      // // Fill with sine wave pcm
+	      // memory* sm = memory_remove();
+	      // sine((u16*)physical2virtual((void*)sm->address));
+
+	      // // we need to do two things.
+	      // // allocate a descriptor and allocate the actual sin data.
+	      // memory* m = memory_remove();
+	      // // 2mb is enough.
+	      // // but to make my life easier I can do even 4 mb
+	      // ac97_buffer_descriptor* d =
+	      //	(ac97_buffer_descriptor*)physical2virtual((void*)m->address);
+	      // d->address = sm->address;
+	      // d->count = 48000;
+	      // d->eot = 1 << 16;
+
+	      // outl(bar1 + 0x10, (u32)m->address);
+
+	      // u32 a = inl(bar1 + 0x10);
+	      // printf("buffer descriptor base address: %x\n", a);
+
+	      // u16 s = inw(bar1 + 0x16);
+	      // printf("status: %b\n", s);
+
+	      // // set last valid index
+	      // outb(bar1 + 0x15, 1);
+
+	      // // Now start the bus master
+	      // // Flip bit 0 to 1 in the control register.
+	      // outb(bar1 + 0x1b, 1);
+	      // s = inw(bar1 + 0x16);
+	      // printf("status: %b\n", s);
+
+	      // u16 pos = inw(bar1 + 0x16);
+	      // printf("position: %d\n", pos);
 	    }
 	  }
 	} else if (h0.fields.vendor_id == PCI_VENDOR_INTEL &&

@@ -106,11 +106,27 @@ typedef union {
 typedef union {
   u32 raw;
   struct {
+    u32 is_io_space : 1;
+    u32 reserved : 7;
+    u32 address : 8;
+    u32 : 16;
+  } __attribute__((packed)) io_space;
+} pci_config_register_4_ac97;
+
+typedef union {
+  u32 raw;
+  struct {
     u8 interrupt_line;
     u8 interrupt_pin;
     u8 min_grant;
     u8 max_latency;
   } __attribute__((packed)) fields;
 } pci_config_register_f;
+
+typedef struct {
+  u32 address;
+  u16 count;
+  u16 eot; // bit 7 of last byte = 1 means last descriptor
+} __attribute__((packed)) ac97_buffer_descriptor;
 
 void pci_enumerate();
