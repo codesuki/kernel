@@ -39,7 +39,8 @@ cc_library(
         "doomgeneric/i_joystick.c",
         "doomgeneric/i_scale.c",
         #"doomgeneric/i_sdlmusic.c",
-        #"doomgeneric/i_sdlsound.c",
+        "doomgeneric/i_sdlsound.c",
+        "doomgeneric/i_mysound.c",
         "doomgeneric/i_sound.c",
         "doomgeneric/i_system.c",
         "doomgeneric/i_timer.c",
@@ -207,6 +208,7 @@ cc_library(
         #        "-std=c23",
         "-m64",
         "-fno-stack-protector",
+        "-DFEATURE_SOUND",
     ],
     linkopts = [
         "-nostdlib",

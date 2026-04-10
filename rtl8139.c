@@ -92,6 +92,7 @@ void handle_network_interrupt() {
   //   printf("resetting\n");
   outw(base + 0x3e, isr);
 
+  // TODO: ignore if not an interrupt of the ethernet card.
   if (isr & 0x1) {
     // printf("isr: Rx OK\n");
   } else if (isr & 0x4) {
@@ -160,10 +161,9 @@ void handle_network_interrupt() {
     }
 
     u16* len = (u16*)(network_rx_buffer + network_rx_buffer_index +
-			 2);  // first two bytes are the rx header
+		      2);  // first two bytes are the rx header
 
-
-    printf("length: %d\n", *len-4);
+    printf("length: %d\n", *len - 4);
 
     // TODO: pull length and etheretype from this.
     // first two bytes are the rx header followed by 2 bytes for length
@@ -172,148 +172,146 @@ void handle_network_interrupt() {
     u16 length = *len;
     // Copy packet and send it to network service.
     // The network card appends a 4 byte CRC at the end which we ignore.
-    u16 length_without_crc=length-4;
+    u16 length_without_crc = length - 4;
     // this removes memory at e00000
     // maps it to heap end at 0xffff832000200000
     // (lldb) p m
-/* (memory *) 0xffff80000020fca8 */
-/* (lldb) p *m */
-/* (memory) { */
-/*   address = 14680064 */
-/*   size = 2097152 */
-/*   next = 0x000000000020fcc8 */
-/*   prev = NULL */
-/* } */
-/* I suspect this kills it  */
-/*    963        } else { */
-/*    964          // We should have prev */
-/* -> 965          prev->next = moved_m; */
-/*    966        }  */
+    /* (memory *) 0xffff80000020fca8 */
+    /* (lldb) p *m */
+    /* (memory) { */
+    /*   address = 14680064 */
+    /*   size = 2097152 */
+    /*   next = 0x000000000020fcc8 */
+    /*   prev = NULL */
+    /* } */
+    /* I suspect this kills it  */
+    /*    963        } else { */
+    /*    964          // We should have prev */
+    /* -> 965          prev->next = moved_m; */
+    /*    966        }  */
 
-/*
-expected. mapping all memory.
+    /*
+    expected. mapping all memory.
 
-first map
-pages_map_one: from=0xFFFF800000F00000 to=0xE00000
-index_pml4: 256
-pages_map_one: pml4_entry=0x404800
-pages_map_one: pml4 entry present
-index_pml4: 256
-index_pdpt: 0
-pages_map_one: pdpt_e=0x405000
-pages_map_one: pdpt entry present
-index_pml4: 256
-index_pdpt: 0
-index_pd: 7
-pages_map_one: pd_e=0x406038
-pages_map_one: pd entry missing
-pages_create_pd_entry: to=0xE00000 to=0x7 entry=0x406038
-pages_create_pd_entry: us=0
+    first map
+    pages_map_one: from=0xFFFF800000F00000 to=0xE00000
+    index_pml4: 256
+    pages_map_one: pml4_entry=0x404800
+    pages_map_one: pml4 entry present
+    index_pml4: 256
+    index_pdpt: 0
+    pages_map_one: pdpt_e=0x405000
+    pages_map_one: pdpt entry present
+    index_pml4: 256
+    index_pdpt: 0
+    index_pd: 7
+    pages_map_one: pd_e=0x406038
+    pages_map_one: pd entry missing
+    pages_create_pd_entry: to=0xE00000 to=0x7 entry=0x406038
+    pages_create_pd_entry: us=0
 
-second map
-elf: type=0x4
-memory_4kb_remove: 0xFFFF800000410000
-index_pml4: 256
-index_pdpt: 0
-index_pd: 6
-index_pml4: 256
-index_pdpt: 0
-index_pd: 6
-pages_map_contiguous: physical_start=0xC00000 physical_start_aligned=0xC00000
-pages_map_contiguous: physical_end=0xC01600 physical_end_aligned=0xC00000
-pages_map_contiguous: mapping 2 pages from 0x600000 to 0xC00000
-pages_map_one: from=0x600000 to=0xC00000
-index_pml4: 0
-pages_map_one: pml4_entry=0xFFFF800000410000
-pages_map_one: pml4 missing
-pages_create_pml4_entry: entry=0xFFFF800000410000
-memory_4kb_remove: 0xFFFF800000411000
-index_pml4: 0
-index_pdpt: 0
-pages_map_one: pdpt_e=0xFFFF800000411000
-pages_map_one: pdpt entry missing
-pages_create_pdpt_entry: entry=0xFFFF800000411000
-memory_4kb_remove: 0xFFFF800000412000
-index_pml4: 0
-index_pdpt: 0
-index_pd: 3
-pages_map_one: pd_e=0xFFFF800000412018
-pages_map_one: pd entry missing
-pages_create_pd_entry: to=0xC00000 to=0x6 entry=0xFFFF800000412018
-pages_create_pd_entry: us=1
-pages_map_one: from=0x800000 to=0xE00000
-index_pml4: 0
-pages_map_one: pml4_entry=0xFFFF800000410000
-pages_map_one: pml4 entry present
-index_pml4: 0
-index_pdpt: 0
-pages_map_one: pdpt_e=0xFFFF800000411000
-pages_map_one: pdpt entry present
-index_pml4: 0
-index_pdpt: 0
-index_pd: 4
-pages_map_one: pd_e=0xFFFF800000412020
-pages_map_one: pd entry missing
-pages_create_pd_entry: to=0xE00000 to=0x7 entry=0xFFFF800000412020
-pages_create_pd_entry: us=1
-kmain: enable_syscalls
+    second map
+    elf: type=0x4
+    memory_4kb_remove: 0xFFFF800000410000
+    index_pml4: 256
+    index_pdpt: 0
+    index_pd: 6
+    index_pml4: 256
+    index_pdpt: 0
+    index_pd: 6
+    pages_map_contiguous: physical_start=0xC00000
+    physical_start_aligned=0xC00000 pages_map_contiguous: physical_end=0xC01600
+    physical_end_aligned=0xC00000 pages_map_contiguous: mapping 2 pages from
+    0x600000 to 0xC00000 pages_map_one: from=0x600000 to=0xC00000 index_pml4: 0
+    pages_map_one: pml4_entry=0xFFFF800000410000
+    pages_map_one: pml4 missing
+    pages_create_pml4_entry: entry=0xFFFF800000410000
+    memory_4kb_remove: 0xFFFF800000411000
+    index_pml4: 0
+    index_pdpt: 0
+    pages_map_one: pdpt_e=0xFFFF800000411000
+    pages_map_one: pdpt entry missing
+    pages_create_pdpt_entry: entry=0xFFFF800000411000
+    memory_4kb_remove: 0xFFFF800000412000
+    index_pml4: 0
+    index_pdpt: 0
+    index_pd: 3
+    pages_map_one: pd_e=0xFFFF800000412018
+    pages_map_one: pd entry missing
+    pages_create_pd_entry: to=0xC00000 to=0x6 entry=0xFFFF800000412018
+    pages_create_pd_entry: us=1
+    pages_map_one: from=0x800000 to=0xE00000
+    index_pml4: 0
+    pages_map_one: pml4_entry=0xFFFF800000410000
+    pages_map_one: pml4 entry present
+    index_pml4: 0
+    index_pdpt: 0
+    pages_map_one: pdpt_e=0xFFFF800000411000
+    pages_map_one: pdpt entry present
+    index_pml4: 0
+    index_pdpt: 0
+    index_pd: 4
+    pages_map_one: pd_e=0xFFFF800000412020
+    pages_map_one: pd entry missing
+    pages_create_pd_entry: to=0xE00000 to=0x7 entry=0xFFFF800000412020
+    pages_create_pd_entry: us=1
+    kmain: enable_syscalls
 
-third map
-malloc: 328
-heap grow
-memory_remove: address=0xE00000
-pages_map_contiguous: physical_start=0xE00000 physical_start_aligned=0xE00000
-pages_map_contiguous: physical_end=0x1000000 physical_end_aligned=0x1000000
-pages_map_contiguous: mapping 3 pages from 0xFFFF832000200000 to 0xE00000
-pages_map_one: from=0xFFFF832000200000 to=0xE00000
-index_pml4: 262
-pages_map_one: pml4_entry=0xFFFF800000404830
-pages_map_one: pml4 entry present
-index_pml4: 262
-index_pdpt: 128
-pages_map_one: pdpt_e=0xFFFF80000040D400
-pages_map_one: pdpt entry present
-index_pml4: 262
-index_pdpt: 128
-index_pd: 1
-pages_map_one: pd_e=0xFFFF80000040E008
-pages_map_one: pd entry present
-pages_map_one: from=0xFFFF832000400000 to=0x1000000
-index_pml4: 262
-pages_map_one: pml4_entry=0xFFFF800000404830
-pages_map_one: pml4 entry present
-index_pml4: 262
-index_pdpt: 128
-pages_map_one: pdpt_e=0xFFFF80000040D400
-pages_map_one: pdpt entry present
-index_pml4: 262
-index_pdpt: 128
-index_pd: 2
-pages_map_one: pd_e=0xFFFF80000040E010
-pages_map_one: pd entry present
-pages_map_one: from=0xFFFF832000600000 to=0x1200000
-index_pml4: 262
-pages_map_one: pml4_entry=0xFFFF800000404830
-pages_map_one: pml4 entry present
-index_pml4: 262
-index_pdpt: 128
-pages_map_one: pdpt_e=0xFFFF80000040D400
-pages_map_one: pdpt entry present
-index_pml4: 262
-index_pdpt: 128
-index_pd: 3
-pages_map_one: pd_e=0xFFFF80000040E018
-pages_map_one: pd entry missing
-pages_create_pd_entry: to=0x1200000 to=0x9 entry=0xFFFF80000040E018
-pages_create_pd_entry: us=0
-grow heap: physical address=0xE00000 virtual address=0xFFFF832000200000
-*/
-/* because the buffer now has part of next.. but just 2 bytes */
+    third map
+    malloc: 328
+    heap grow
+    memory_remove: address=0xE00000
+    pages_map_contiguous: physical_start=0xE00000
+    physical_start_aligned=0xE00000 pages_map_contiguous: physical_end=0x1000000
+    physical_end_aligned=0x1000000 pages_map_contiguous: mapping 3 pages from
+    0xFFFF832000200000 to 0xE00000 pages_map_one: from=0xFFFF832000200000
+    to=0xE00000 index_pml4: 262 pages_map_one: pml4_entry=0xFFFF800000404830
+    pages_map_one: pml4 entry present
+    index_pml4: 262
+    index_pdpt: 128
+    pages_map_one: pdpt_e=0xFFFF80000040D400
+    pages_map_one: pdpt entry present
+    index_pml4: 262
+    index_pdpt: 128
+    index_pd: 1
+    pages_map_one: pd_e=0xFFFF80000040E008
+    pages_map_one: pd entry present
+    pages_map_one: from=0xFFFF832000400000 to=0x1000000
+    index_pml4: 262
+    pages_map_one: pml4_entry=0xFFFF800000404830
+    pages_map_one: pml4 entry present
+    index_pml4: 262
+    index_pdpt: 128
+    pages_map_one: pdpt_e=0xFFFF80000040D400
+    pages_map_one: pdpt entry present
+    index_pml4: 262
+    index_pdpt: 128
+    index_pd: 2
+    pages_map_one: pd_e=0xFFFF80000040E010
+    pages_map_one: pd entry present
+    pages_map_one: from=0xFFFF832000600000 to=0x1200000
+    index_pml4: 262
+    pages_map_one: pml4_entry=0xFFFF800000404830
+    pages_map_one: pml4 entry present
+    index_pml4: 262
+    index_pdpt: 128
+    pages_map_one: pdpt_e=0xFFFF80000040D400
+    pages_map_one: pdpt entry present
+    index_pml4: 262
+    index_pdpt: 128
+    index_pd: 3
+    pages_map_one: pd_e=0xFFFF80000040E018
+    pages_map_one: pd entry missing
+    pages_create_pd_entry: to=0x1200000 to=0x9 entry=0xFFFF80000040E018
+    pages_create_pd_entry: us=0
+    grow heap: physical address=0xE00000 virtual address=0xFFFF832000200000
+    */
+    /* because the buffer now has part of next.. but just 2 bytes */
     void* buffer = malloc(length_without_crc);
     printf("network: buffer=%x\n", buffer);
-    memcpy(ef, buffer, *len-4);
+    memcpy(ef, buffer, *len - 4);
     message_send(&service_network->queue, network_data, buffer);
-       //     printf("network: idx before: %x\n", network_rx_buffer_index);
+    //     printf("network: idx before: %x\n", network_rx_buffer_index);
 
     // length seems to not include the header and size which are 2 bytes each
     network_rx_buffer_index += length + 4;

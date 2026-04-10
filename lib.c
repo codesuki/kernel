@@ -39,19 +39,18 @@ bool strcasencmp(char* s1, char* s2, int n) {
 }
 
 // fails to find 0
- u8* strchr(u8* str, u8 ch) {
-   while(1){
-	if (*str == ch) {
-	    return str;
-	}
-	if (*str == '\0') {
-	    break;
-	}
-	str++;
+u8* strchr(u8* str, u8 ch) {
+  while (1) {
+    if (*str == ch) {
+      return str;
     }
+    if (*str == '\0') {
+      break;
+    }
+    str++;
+  }
   return nullptr;
 }
-
 
 u32 strlen(u8* str) {
   u32 len = 0;
@@ -64,7 +63,7 @@ u32 strlen(u8* str) {
 bool memcmp(void* s1, void* s2, usize n) {
   for (usize i = 0; i < n; i++) {
     if (((u8*)s1)[i] != ((u8*)s2)[i]) {
-      printf("i: %d s1: %d s2: %d\n", i, ((u8*)s1)[i], ((u8*)s2)[i]);
+      // printf("i: %d s1: %d s2: %d\n", i, ((u8*)s1)[i], ((u8*)s2)[i]);
       return false;
     }
   }
@@ -73,7 +72,7 @@ bool memcmp(void* s1, void* s2, usize n) {
 
 // TODO: optimize by copying bigger blocks at once.
 void memcpy(void* src, void* dst, usize len) {
-  printf("memcpy: src=%x dst=%x len=%d\n", src, dst, len);
+  // printf("memcpy: src=%x dst=%x len=%d\n", src, dst, len);
   for (int i = 0; i < len; i++) {
     ((u8*)dst)[i] = ((u8*)src)[i];
   }
@@ -97,9 +96,9 @@ u8* reverse(u8* buffer, u32 length) {
 }
 
 char digit(int value) {
-  // Hack: jumps over ascii values between 9 and A to display hex.
+  // Hack: jumps over ascii values between 9 and a to display hex.
   if (value > 9) {
-    return '0' + 7 + value;
+    return '0' + 39 + value;
   } else {
     return '0' + value;
   }

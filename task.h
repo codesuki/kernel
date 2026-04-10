@@ -94,6 +94,7 @@ void task_grow_heap();
 
 task* task_new_kernel(u64 entry_point);
 task* task_remove(task* task);
+task* task_move_last(task* t);
 void task_mark_finished(task* task);
 
 void task_update_context(task* task, interrupt_registers* regs);

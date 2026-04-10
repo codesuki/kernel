@@ -51,7 +51,11 @@ typedef __builtin_va_list va_list;
 #define my_remove remove
 #define my_rename rename
 #define my_stderr stderr
+#define my_snd_flush snd_flush
 #endif
+
+extern void _snd_flush(char last_index);
+void my_snd_flush(char last_index);
 
 extern void _syscall(int no);
 extern void _sleep(int ms);
@@ -158,7 +162,6 @@ char* my_strdup(const char* str1);
 int my_toupper(int ch);
 
 int my_tolower(int ch);
-
 
 // putchar writes ch to stdout
 int my_putchar(int ch);

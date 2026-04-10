@@ -103,7 +103,7 @@ typedef struct idt_ptr_struct idt_ptr_t;
 // gdt_entry_t gdt_entries[6];
 
 idt_ptr_t idt;
-idt_entry_t idt_entries[256]  __attribute__((aligned(16))) = {0};
+idt_entry_t idt_entries[256] __attribute__((aligned(16))) = {0};
 
 // tss_t tss;
 
@@ -120,6 +120,7 @@ void idt_set_gate(u32 interrupt, u64 offset, u16 selector, u8 type_attr);
 extern int isr0;         // divide error, no error code, fault
 extern void isr3(void);  // breakpoint, no error code, trap
 extern void isr4(void);  // overflow, no error code, trap
+extern void isr6(void);
 extern void isr8(void);
 extern void isr10(void);
 extern int isr11(void);   // segment not present
@@ -131,18 +132,19 @@ extern void isr0x31(void);
 extern void isr0x32(void);
 extern void isr0x33(void);
 extern void isr0x34(void);
+extern void isr0x35(void);
 
 #define EXCEPTION_PAGE_FAULT 14
 
 char* interrupt_names[22] = {
     "Divide Error",
-    "1",
-    "2",
-    "3",
+    "Debug",                   // 1
+    "Non-maskable Interrupt",  // 2
+    "Breakpoint",              // 3
     "Overflow",
-    "5",
-    "6",
-    "7",
+    "Bound Range Exception",
+    "Invalid Opcode",
+    "Device Not Available",
     "Double Fault Exception",  // 8
     "CoProcessor Segment Overrun (reserved)",
     "Invalid TSS",
@@ -151,9 +153,9 @@ char* interrupt_names[22] = {
     "General Protection Exception",  // 13
     "Page Fault Exception",          // 14
     "15",
-    "16",
-    "17",
-    "18",
+    "x87 Floating-Point Exception",
+    "Alignment Check",
+    "Machine Check",
     "19",
     "20",
     "21",
@@ -616,6 +618,8 @@ void schedule() {
     // just the fallback.
     // 5. Finished tasks are deleted.
 
+    // task_move_last(task_current);
+
     // task_current was marked to be removed.
     // Assumption: when a task finished it's always task_current when coming
     // here. Probably this changes with multiple CPUs.
@@ -638,7 +642,7 @@ void schedule() {
 
     task* t = task_current->next;
     // If there is just one task (scheduler?) this will not run.
-   do {
+    do {
       // TODO: how to get rid of all these exceptions?
       // scheduler and idle task are just always there and they are invoked by
       // us. The scheduler will not schedule itself. The idle task could
@@ -710,14 +714,14 @@ void schedule() {
       next_task = t;
       break;
 
-   next:
+    next:
       t = t->next;
-   } while(t != task_current->next);
+    } while (t != task_current->next);
 
-   //printf("schedule: switching to task: %x at %x\n", next_task,
-   //	   next_task->rip);
-   //printf("interrupt_handler: switching cs=%d ss=%d\n", next_task->cs,
-   //	   next_task->ss);
+    // printf("schedule: switching to task: %x at %x\n", next_task,
+    //	   next_task->rip);
+    // printf("interrupt_handler: switching cs=%d ss=%d\n", next_task->cs,
+    //	   next_task->ss);
 
     task_current = next_task;
     // We call sti inside switch_task
@@ -736,13 +740,19 @@ void local_apic_eoi() {
 #define IRQ_MOUSE 0x32
 #define IRQ_KEYBOARD 0x31
 
+extern u32 ac97_bar1;
+extern ac97_buffer_descriptor* ac97_descriptors;
+extern ac97_status* ac97_shared_status;
+
+u64 int_count = 0;
+
 // regs is passed via rdi
 void interrupt_handler(interrupt_registers* regs) {
   // printf("interrupt_handler: %d rsp=%x\n", regs->int_no, regs->rsp);
   // Timer IRQ
   if (regs->int_no == IRQ_TIMER) {
     // This is our schedule timer.
-    // printf("interrupt handler\n");
+    printf("interrupt handler count=%d\n", int_count++);
 
     // Switch to scheduler task.
     // First we have to save the regs
@@ -791,6 +801,27 @@ void interrupt_handler(interrupt_registers* regs) {
   }
   if (regs->int_no == IRQ_KEYBOARD) {  // keyboard IRQ
     keyboard_handle_interrupt();
+    local_apic_eoi();
+    return;
+  }
+  if (regs->int_no == 0x35) {  // sound IRQ
+    // check status register
+    // printf("sound: bar1=%x\n", ac97_bar1);
+    u16 s = inw(ac97_bar1 + 0x16);
+    //    printf("status: %b\n", s);
+    // write to clear interrupt
+    outw(ac97_bar1 + 0x16, s | (1 << 3) | (1 << 2));
+    // read read pointer to shared memory
+    u16 current_index = inb(ac97_bar1 + 0x14);
+    ac97_shared_status->current_index = current_index;
+    u16 last_index = inb(ac97_bar1 + 0x15);
+    ac97_shared_status->last_index = last_index;
+
+    //  printf("sound: current_index=%d last_index=%d\n",
+    //	   ac97_shared_status->current_index, ac97_shared_status->last_index);
+    // doom will read this and mix
+    // care: if soundcard catches up it will stop playing.
+    //__asm__("hlt");
     local_apic_eoi();
     return;
   }
@@ -861,7 +892,7 @@ void idt_setup() {
   idt_set_gate(3, (u64)isr3, 0x08, 0x8E);
   idt_set_gate(4, (u64)isr4, 0x08, 0x8E);
   idt_set_gate(5, 0, 0x08, 0x0E);
-  idt_set_gate(6, 0, 0x08, 0x0E);
+  idt_set_gate(6, (u64)isr6, 0x08, 0x8E);
   idt_set_gate(7, 0, 0x08, 0x0E);
   idt_set_gate(8, (u64)isr8, 0x08, 0x8E);
   idt_set_gate(9, 0, 0x08, 0x0E);
@@ -892,6 +923,7 @@ void idt_setup() {
   idt_set_gate(0x32, (u64)isr0x32, 0x08, 0x8E);  // mouse
   idt_set_gate(0x33, (u64)isr0x33, 0x08, 0x8e);  // ethernet
   idt_set_gate(0x34, (u64)isr0x34, 0x08, 0x8e);  // timer
+  idt_set_gate(0x35, (u64)isr0x35, 0x08, 0x8e);  // sound
 
   idt_update(&idt);
 }
@@ -1190,6 +1222,7 @@ void ioapic_write_register(u32 reg, ioapic_redirection_register_t* r) {
   ioregsel[4] = r->upper;
 }
 
+// Always 2 bytes. Assumed identity mapped from IRQs.
 // keyboard
 #define IOAPIC_IRQ1 0x12
 // timer
@@ -1268,6 +1301,14 @@ void ioapic_setup() {
   r4.lower_bits.interrupt_vector = 0x34;
   ioapic_write_register(IOAPIC_IRQ4, &r4);
   printf("ioapic irq 4: %x\n", ioapic_read_register(IOAPIC_IRQ4));
+
+  ioapic_redirection_register_t r5 = {0};
+  r5.upper_bits.destination = regs->local_apic_id >> 24;  // apic id
+  r5.lower_bits.interrupt_vector = 0x35;                  // sound
+  r5.lower_bits.trigger_mode = 1;                         // level sensitive
+  r5.lower_bits.pin_polarity = 1;                         // active low
+  ioapic_write_register(0x24, &r5);
+  printf("ioapic irq 4: %x\n", ioapic_read_register(0x24));
 
   // Setup ps2 controller, mouse and keyboard.
   // ps2 controller spec:
@@ -1602,6 +1643,7 @@ void list_tables(acpi_rsdt* rsdt) {
 	  // Skip number 2 and 3 and set up page 502.
 	}
 	if (h->type == 2) {
+	  // TODO: use this directly in ioapic setup. I did it manually.
 	  printf("interrupt source overrides\n");
 	  acpi_ics_input_source_override_t* iso =
 	      (acpi_ics_input_source_override_t*)h;
@@ -1665,8 +1707,8 @@ typedef struct pcmp_interrupt_entry pcmp_interrupt_entry_t;
 void locate_pcmp() {
   // ref:
   // https://web.archive.org/web/20121002210153/http://download.intel.com/design/archives/processors/pro/docs/24201606.pdf
-  u8* start = (u8*)0xE0000;
-  u8* end = (u8*)0xFFFFF;
+  u8* start = (u8*)physical2virtual((void*)0xE0000);
+  u8* end = (u8*)physical2virtual((void*)0xFFFFF);
 
   // "RSD PTR "
   for (; start < end; start += 1) {
@@ -1692,9 +1734,9 @@ void locate_pcmp() {
 	  //	  printf("interrupt header\n");
 	  pcmp_interrupt_entry_t* e = (pcmp_interrupt_entry_t*)s;
 	  printf(
-	      "type: %x, flags: %x, bus: %x, "
-	      "irq.t: %x, irq.d: %x, id: %x, "
-	      "int: %x\n",
+	      "type: %d, flags: %b, bus: %d, "
+	      "irq.t: %d, irq.d: %d, id: %d, "
+	      "int: %d\n",
 	      e->interrupt_type, e->interrupt_flags, e->source_bus_id,
 	      e->source_bus_irq.signal_type,
 	      e->source_bus_irq.pci_device_number, e->destination_apic_id,
@@ -1804,7 +1846,8 @@ u32 fopen(const char* path) {
 }
 
 usize fread(void* buffer, usize size, usize count, void* stream) {
-  //printf("fread: buffer=%x size=%d count=%d stream=%d\n", buffer, size, count, stream);
+  // printf("fread: buffer=%x size=%d count=%d stream=%d\n", buffer, size,
+  // count, stream);
 
   memcpy(&buf->data[fat_idx], buffer, size * count);
   fat_idx += size * count;
@@ -1818,9 +1861,9 @@ usize fread(void* buffer, usize size, usize count, void* stream) {
 }
 
 int fseek(void* stream, s64 offset, u32 origin) {
-  //printf("fseek: stream=%d offset=%d origin=%d\n", stream, offset, origin);
+  // printf("fseek: stream=%d offset=%d origin=%d\n", stream, offset, origin);
 
-  //printf("fseek: old=%d\n", fat_idx);
+  // printf("fseek: old=%d\n", fat_idx);
 
   // SET
   if (origin == 0) {
@@ -1832,7 +1875,7 @@ int fseek(void* stream, s64 offset, u32 origin) {
     fat_idx = buf->size + offset;
   }
 
-  //printf("fseek: new=%d\n", fat_idx);
+  // printf("fseek: new=%d\n", fat_idx);
 }
 
 s64 ftell(void* stream) {
@@ -1847,11 +1890,30 @@ u64 framebuffer_address = 0;
 
 void render(void* src, usize len) {
   // printf("render: addr=%x len=%d\n", src, len);
-  memcpy(src,physical2virtual((void*)framebuffer_address), len);
+  memcpy(src, physical2virtual((void*)framebuffer_address), len);
+}
+
+void snd_flush(u8 last_index) {
+  // printf("syscall: snd_flush last_index=%d\n", last_index);
+  // __asm__ volatile("wbinvd" ::: "memory");
+  // check if in range
+  outb(ac97_bar1 + 0x15, last_index);
+
+  ac97_shared_status->last_index = last_index;
+  // u8 cmd = inb(ac97_bar1 + 0x1b);
+  //  printf("sound: command=%b\n", cmd);
+  //  outb(ac97_bar1 + 0x1b, 1 | (1 << 4) | (1 << 2));
+
+  // u16 current_index = inb(ac97_bar1 + 0x14);
+
+  // u16 last_index_b = inb(ac97_bar1 + 0x15);
+
+  // printf("sound: current_index=%d last_index=%d\n", current_index,
+  //	 last_index_b);
 }
 
 void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
-  printf("syscall_handler: syscall=%d\n", syscall);
+  // printf("syscall_handler: syscall=%d\n", syscall);
   switch (syscall) {
     case 1:
       task_mark_finished(task_current);
@@ -1860,7 +1922,8 @@ void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
       task_grow_heap();
       break;
     case 110:
-      printf("syscall: printf msg=%s\n", a);
+      // printf("syscall: printf msg=%s\n", a);
+      printf("%s", a);
       break;
     case 200:
       // fopen
@@ -1869,15 +1932,15 @@ void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
       fopen(a);
       break;
     case 202:
-      printf("syscall: fread\n");
+      // printf("syscall: fread\n");
       fread(a, (usize)b, (usize)c, d);
       break;
     case 203:
-      printf("syscall: fseek\n");
+      // printf("syscall: fseek\n");
       fseek(a, (s64)b, (u32)c);
       break;
     case 204:
-      printf("syscall: ftell\n");
+      /// printf("syscall: ftell\n");
       ftell(a);
       break;
     case 20:
@@ -1885,11 +1948,14 @@ void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
       sleep((u64)a);
       break;
     case 21:
-      printf("syscall: getticks\n");
+      // printf("syscall: getticks\n");
       getticks();
       break;
     case 30:
       render(a, (usize)b);
+      break;
+    case 40:
+      snd_flush((u8)a);
       break;
   }
 }
@@ -1905,6 +1971,8 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
     printf("multiboot error: %x\n", magic);
     __asm__ volatile("hlt");
   }
+
+  // enable sse
 
   serial_init();
 
@@ -1959,9 +2027,9 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
       multiboot2_framebuffer_info_t* fh = (multiboot2_framebuffer_info_t*)h;
       printf("framebuffer: addr=%x width=%d height=%d\n", fh->address,
 	     fh->width, fh->height);
-      printf("framebuffer: bpp=%d pitch=%d type=%d\n", fh->bpp, fh->pitch, fh->type);
+      printf("framebuffer: bpp=%d pitch=%d type=%d\n", fh->bpp, fh->pitch,
+	     fh->type);
       framebuffer_address = fh->address;
-
     }
     // Tags are 8-bytes aligned.
     // ref:
@@ -2055,9 +2123,10 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
   // Initialize network card
   pci_enumerate();
 
-  // locate_pcmp();  // This told us that bus 0 device X (ethernet) is mapped
+  locate_pcmp();  // This told us that bus 0 device X (ethernet) is mapped
   // to.
   //  TODO: check delivery mode. IRQ 11 (0xB).
+  // __asm__("hlt");
 
   // syscalls
   // vol 3 6.8.8
@@ -2085,12 +2154,64 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
   // Encapsulate queues in a struct.
   // Paging, virtual memory for malloc.
   // Load user space process.
+  // Load doom.
+  // Scheduler schedules idle task if other tasks are ready.
+  //
+  // Crash:
+  //
+  // exception 0xa bad tss. Turning down the timer interrupt causes this to
+  // happen more often. It makes me think that context switches are partly to
+  // blame. Mayne there is some corruption going on.
+  //
+  // Observation
+  // Only the busy flag is toggled on. type 9 becoming 11.
+  // The data around the busy flag is the same so it's highly unlikely this is a
+  // spurious write.
+
+  //
+  // (lldb) p tss_e (tss_entry*)0x000000000040a028
+  //  (lldb)x / 2xg 0x000000000040a028
+  // 0x0040a028 : 0x00008940c0000000 0x00000000ffff8000
+
+  // (lldb) p *tss_e
+  // (tss_entry) {
+  //   segment_limit = 0
+  //     base_1 = 49152
+  //     base_2 = '@'
+  //     attributes = {
+  //     raw = 137
+  //     = (type = 9, 0, dpl = 0, p = 1, limit = 0, avl = 0, 0, g = 0)
+  //     }
+  //     base_3 = '\0'
+  //     base_4 = 4294934528
+  //     reserved = 0
+  //     }
+
+  //(lldb) x/2xg 0x000000000040a028
+  // error: memory read failed for 0x40a000
+  //(lldb) x/2xg ffff80000040a028
+  // 0xffff80000040a028: 0x00008b40c0000000 0x00000000ffff8000
+
+  // (lldb) p *(tss_entry*)0xffff80000040a028
+  // (tss_entry) {
+  //   segment_limit = 0
+  //   base_1 = 49152
+  //   base_2 = '@'
+  //   attributes = {
+  //     raw = 139
+  //      = (type = 11, 0, dpl = 0, p = 1, limit = 0, avl = 0, 0, g = 0)
+  //   }
+  //   base_3 = '\0'
+  //   base_4 = 4294934528
+  //   reserved = 0
+  // }
+
+  //
   //
   // Issues:
   // Lots of addresses hardcoded, HPET for example.
   // Read everything from the ACPI tables.
   // Improve network transmit code, i.e. interrupt based, solve race.
-  // Scheduler schedules idle task if other tasks are ready.
   // Different outputs for kernel and user task would be good.
   //
   // Questions:
@@ -2107,9 +2228,7 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
   // I am doing this with dns and dhcp. This only works because they are both in
   // kernel space.
 
-  // 2. build doom
   // 3. extract more to separate files
-  // 4. tasks/processes that have their own address space
   // 5. keyboard commands?
   // 6. two displays? kernel log and keyboard command console?
   // 7. window system?
@@ -2165,11 +2284,11 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
   task_idle = task_new_kernel((u64)idle_task);
   service_mouse = task_new_kernel((u64)mouse_service);
   service_keyboard = task_new_kernel((u64)keyboard_service);
-  /* service_network = task_new_kernel((u64)network_service); */
-  /* service_dhcp = task_new_kernel((u64)dhcp_service); */
-  /* service_dns = task_new_kernel((u64)dns_service); */
+  // service_network = task_new_kernel((u64)network_service);
+  // service_dhcp = task_new_kernel((u64)dhcp_service);
+  // service_dns = task_new_kernel((u64)dns_service);
   // task_new_kernel((u64)task_network);
-  /* task_new_kernel((u64)task1); */
+  // task_new_kernel((u64)task1);
   // task_new_kernel((u64)task2);
 
   // Next would be to load an elf from disk and load it into memory as a

@@ -61,7 +61,8 @@ ISR_NOERRCODE 32
 ISR_NOERRCODE 0x31
 ISR_NOERRCODE 0x32
 ISR_NOERRCODE 0x33
-ISR_NOERRCODE 0x34
+	ISR_NOERRCODE 0x34
+	ISR_NOERRCODE 0x35
 
 ;; If a privilege change happens the stack will be exchanged. In this case the
 ;; processor saves the necessary register internally, switches the stack and

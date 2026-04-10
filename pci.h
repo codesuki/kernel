@@ -46,7 +46,10 @@ typedef union {
     union {
       u16 status;
       struct {
-	u16 reserved : 16;
+	u16 : 2;
+	u16 interrupt_status : 1;
+	u16 capabilities_list : 1;
+	u16 : 12;
       } status_bits;
     };
   } __attribute__((packed)) fields;
@@ -128,5 +131,10 @@ typedef struct {
   u16 count;
   u16 eot; // bit 7 of last byte = 1 means last descriptor
 } __attribute__((packed)) ac97_buffer_descriptor;
+
+typedef struct {
+  u8 current_index;
+  u8 last_index;
+}__attribute__((packed)) ac97_status;
 
 void pci_enumerate();

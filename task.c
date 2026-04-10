@@ -1,6 +1,8 @@
 #include "task.h"
 #include "interrupt.h"
+#include "lib.h"
 #include "memory.h"
+#include "pci.h"
 #include "print.h"
 #include "time.h"
 
@@ -106,6 +108,9 @@ task* task_new_kernel(u64 entry_point) {
   return task;
 }
 
+extern u64 ac97_buffer_start;
+extern ac97_status* ac97_shared_status;
+
 task* task_new_user(pml4_entry* pml4, u64 entry_point) {
   printf("task_new_user: entry_point=%x\n", entry_point);
   // needs a stack in user land
@@ -114,9 +119,32 @@ task* task_new_user(pml4_entry* pml4, u64 entry_point) {
   // TODO: Do stack setup here.
   const u64 stack_end = 0x00007fffffffffff - m->size + 1;
   // map it to the heap
-  printf("task_new_user: virt=%x phys_start=%x phys_end=%x\n", stack_end,
-	 m->address, m->address + m->size);
+  printf("task_new_user: user stack: virt=%x phys_start=%x phys_end=%x\n",
+	 stack_end, m->address, m->address + m->size);
   pages_map_contiguous(pml4, stack_end, m->address, m->address + m->size);
+
+  m = memory_remove();
+  // TODO: Do stack setup here.
+  // Could just have 'new stack' in kernel and some other place that tracks it.
+  const u64 kernel_stack_end = (u64)physical2virtual((void*)m->address);
+  // map it to the heap
+  printf("task_new_user: kernel stack: virt=%x phys_start=%x phys_end=%x\n",
+	 kernel_stack_end, m->address, m->address + m->size);
+  pages_map_contiguous(kernel_pml4, kernel_stack_end, m->address,
+		       m->address + m->size);
+
+  // map access to sound to a well known address.
+  // what could that address be? far away from stack and heap?
+  // Maybe below 6mb given we start user code at 6?
+  const u64 sound_address = 0x200000;  // at 2mb
+  const u64 page_size = 0x200000;
+  const u64 sound_address_physical = (u64)virtual2physical(ac97_shared_status);
+  pages_map_contiguous(pml4, sound_address, sound_address_physical,
+		       sound_address_physical + page_size);
+
+  const u64 sound_buffers_address = 0x400000;  // at 4mb
+  pages_map_contiguous(pml4, sound_buffers_address, ac97_buffer_start,
+		       ac97_buffer_start + page_size);
 
   task* task = (struct task*)malloc(sizeof(*task));
 
@@ -135,10 +163,15 @@ task* task_new_user(pml4_entry* pml4, u64 entry_point) {
   // Pull this info from somewhere. Too magic.
   task->ss = 0x18 | 3;
   task->cs = 0x20 | 3;
+
+  task->kernel_rsp = kernel_stack_end + m->size;
+
+  return task;
 }
 
 u64 user_heap_end = 0x00007fffffffffff + 1 - 0x100000000;
 
+// TODO: does this work for more than 2 tasks? Doesn't look like it.
 void task_grow_heap() {
   for (int i = 0; i < 5; i++) {
     memory* m = memory_remove();
@@ -171,6 +204,36 @@ task* task_remove(task* task) {
   }
   //
   // return ?
+}
+
+task* task_move_last(task* t) {
+  printf("Moving task to the end\n");
+
+  // what to do?
+  // unlink the current task from prev/nextk
+
+  task* prev = nullptr;
+  task* current = task_first;
+  while (current != t) {
+    prev = current;
+    current = current->next;
+  }
+
+  if (prev != nullptr) {
+    prev->next = current->next;
+  } else {
+    task_first = current->next;
+  }
+
+  current = task_first;
+  while (current->next != nullptr) {
+    current = current->next;
+  }
+
+  current->next = t;
+  t->next = nullptr;
+
+  return t;
 }
 
 void sleep(u64 ms) {

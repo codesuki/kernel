@@ -1,8 +1,11 @@
 #include "memory.h"
-#include "lib.h"    // IWYU pragma: keep
+#include "lib.h"  // IWYU pragma: keep
+#include "pci.h"
 #include "print.h"  // IWYU pragma: keep
 
 const u32 page_size = 0x200000;  // 2mb
+
+const u64 user_stack_start = 0x00007fffffffffff;  // canonical lower half end
 
 const u64 one_gb = 0x400000000;
 const u64 lower_half_start = 0x0;
@@ -227,6 +230,9 @@ void init_gdt() {
   // address, it's because at the time of calling we have identity paging. We
   // should actually convert to virtual memory here.
   gdt = memory_4kb_remove();  // waste
+
+  // TODO: memset to 0?
+
   /// gdt[0] should be empty
 
   // Kernel code
@@ -618,6 +624,10 @@ void pages_align_test() {
     panic("5");
   }
 }
+
+// TODO: think about how virtual address impacts this.
+// example: I put the stack address
+//
 // pages_map_contiguous assumes the physical memory is already allocated and
 // only maps it.
 // physical_end is exclusive so this is an half open interval.
@@ -706,19 +716,19 @@ void pages_init() {
   // exist. It's the entry point.
   kernel_pml4 = pages_allocate_pml4();
 
-  // map
-  // all memory
   // Where do we get the memory map from? We need to know which regions to map.
+  // TODO: these numbers come from the grub memory map. should be injected.
 
-  // TODO: consider alignment. I think inside map_contiguous we can just align
-  // to bigger sizes if necessary.
+  // map physical memory below 1mb
   pages_map_contiguous(kernel_pml4, physical_memory_offset, 0x0, 0x9FC00);
 
-  // TODO: these numbers come from the grub memory map. should be injected.
+  // map physical memory above 1mb
   pages_map_contiguous(kernel_pml4, physical_memory_offset + 0x100000, 0x100000,
 		       0x8EE0000);
 
-  pages_map_contiguous(kernel_pml4, physical_memory_offset + 0xFD000000, 0xFD000000, 0xFD000000 + 640*400*4);
+  // map framebuffer
+  pages_map_contiguous(kernel_pml4, physical_memory_offset + 0xFD000000,
+		       0xFD000000, 0xFD000000 + 640 * 400 * 4);
 
   // kernel
   // kernel goes from 0x2 to kernel end and we want to map it to max-2gb
@@ -726,7 +736,6 @@ void pages_init() {
   // kernel end - 0x2 / page_size and round up
   // create n pages at max-2b with contiguous physical space from 0x2
   // decided to map from 1mb to keep the boot structures.
-
   pages_map_contiguous(kernel_pml4, kernel_code_start, 0x200000,
 		       kernel_physical_end);
 
@@ -880,7 +889,8 @@ memory heap_grow_bytes(u64 bytes) {
     new_memory.size += m.size;
   }
 
-  printf("heap_grow_bytes: address=%x size=%d\n", new_memory.address, new_memory.size);
+  printf("heap_grow_bytes: address=%x size=%d\n", new_memory.address,
+	 new_memory.size);
 
   return new_memory;
 }

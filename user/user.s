@@ -194,3 +194,21 @@ _render:
 
 	syscall
 	ret
+
+global _snd_flush
+_snd_flush:
+	push rdi
+	push rsi
+	push rdx
+	push rcx
+
+	pop r8
+	; rcx is overridden by syscall so we save it
+	pop r9
+	pop rdx
+	pop rsi
+
+	mov rdi, 40
+
+	syscall
+	ret

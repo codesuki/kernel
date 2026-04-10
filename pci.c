@@ -121,6 +121,11 @@ void sine(u16* b) {
   }
 }
 
+u32 ac97_bar1 = 0;
+u64 ac97_buffer_start;
+ac97_buffer_descriptor* ac97_descriptors;
+ac97_status* ac97_shared_status;
+
 void pci_enumerate() {
   pci_config_address a = {0};
   a.bits.enabled = 1;
@@ -413,18 +418,31 @@ void pci_enumerate() {
 	      // again.
 
 	      // Read command register, enable bus master and io and write back.
-	      a.bits.offset = 0x4;
+	      a.bits.offset = 0x4 * 1;
 	      outl(PCI_CONFIG_ADDRESS, a.raw);
 	      pci_config_register_1 h1;
 	      h1.raw = inl(PCI_CONFIG_DATA);
-	      /* printf("pci status: %x, command: %x, bus master: %d\n", */
-	      /*        h1.fields.status, h1.fields.command, */
-	      /*        h1.fields.command_bits.bus_master); */
+	      printf("pci capabilities: %x\n",
+		     h1.fields.status_bits.capabilities_list);
+	      printf("pci status=%b\n", h1.fields.status);
 
 	      h1.fields.command_bits.bus_master = 1;
 	      h1.fields.command_bits.io_space = 1;
 	      outl(PCI_CONFIG_ADDRESS, a.raw);
 	      outl(PCI_CONFIG_DATA, h1.raw);
+
+	      // check if the device supports msi.
+	      // find msi register.
+	      // write lapic address and interrupt vector to it
+
+	      // try if interrupt hits after playing sine wave
+
+	      pci_config_register_f hf;
+	      a.bits.offset = 0x4 * 0xf;
+	      outl(PCI_CONFIG_ADDRESS, a.raw);
+	      hf.raw = inl(PCI_CONFIG_DATA);
+	      // was 11
+	      printf("pci: interrupt line=%d\n", hf.fields.interrupt_line);
 
 	      // Now what's next?
 	      // 1. Check the volume
@@ -472,6 +490,20 @@ void pci_enumerate() {
 	      outw(bar0 + 0x18, pcm_volume & ~(1 << 15));
 	      pcm_volume = inw(bar0 + 0x18);
 	      printf("pcm volume=%b\n", pcm_volume);
+
+	      u16 ext_audio_ctrl = inw(bar0 + 0x2a);
+	      printf("ext audio ctrl=%b", ext_audio_ctrl);
+	      if (ext_audio_ctrl & 0x1) {
+		printf("variable rate audio enabled\n");
+	      }
+
+	      u16 vra = inw(bar0 + 0x2c);
+	      printf("vra: hex=%x dec=%d\n", vra, vra);
+
+	      outw(bar0 + 0x2c, 44100);
+	      vra = inw(bar0 + 0x2c);
+	      printf("vra: hex=%x dec=%d\n", vra, vra);
+
 	      // Native Audio Bus Mastering Base Address
 	      // offset 14
 	      //
@@ -484,7 +516,7 @@ void pci_enumerate() {
 	      u32 bar1 =
 		  h5.raw &
 		  0xFFFFFFFC;  // NABMBAR: Native Audio Bus Mastering Address
-
+	      ac97_bar1 = bar1;
 	      printf("Bus Mastering Adress: %x\n", bar1);
 
 	      // The first few registers are interesting. They control the
@@ -499,40 +531,83 @@ void pci_enumerate() {
 	      // It needs to be 64kbyte aligned. Max size for count is 64kbyte.
 	      // To send all field must be 0. Smallest size is 1.
 
-	      // // Fill with sine wave pcm
-	      // memory* sm = memory_remove();
+	      // Fill with sine wave pcm
+	      memory* sm = memory_remove();
+	      ac97_buffer_start = sm->address;
+	      // This is physical and needs to be mapped to a user space
+	      // address.
+
 	      // sine((u16*)physical2virtual((void*)sm->address));
 
-	      // // we need to do two things.
-	      // // allocate a descriptor and allocate the actual sin data.
-	      // memory* m = memory_remove();
-	      // // 2mb is enough.
-	      // // but to make my life easier I can do even 4 mb
-	      // ac97_buffer_descriptor* d =
-	      //	(ac97_buffer_descriptor*)physical2virtual((void*)m->address);
-	      // d->address = sm->address;
-	      // d->count = 48000;
-	      // d->eot = 1 << 16;
+	      // we need to do two things.
+	      // allocate a descriptor and allocate the actual sin data.
+	      memory* m = memory_remove();
+	      // 2mb is enough.
+	      // but to make my life easier I can do even 4 mb
 
-	      // outl(bar1 + 0x10, (u32)m->address);
+	      // We put the shared data at the start
+	      ac97_shared_status = physical2virtual((void*)m->address);
+	      void* descriptors_physical =
+		  (void*)((m->address + sizeof(*ac97_shared_status) + 15) &
+			  ~15);
+	      ac97_descriptors = (ac97_buffer_descriptor*)physical2virtual(
+		  descriptors_physical);
 
-	      // u32 a = inl(bar1 + 0x10);
-	      // printf("buffer descriptor base address: %x\n", a);
+	      // Prepare all descriptors. Fixed for 48000.
+	      for (u32 i = 0; i < 32; i++) {
+		// *2 because it's 16bit and *2 because it's stereo
+		ac97_descriptors->address = sm->address + i * 4096 * 2 * 2;
+		// almost 10ms, but this is page aligned. Not sure if necessary.
+		ac97_descriptors->count = 8192;
+		ac97_descriptors->eot =
+		    (u16)(1 << 15 | 1 << 14);  // TODO: make this a bitfield
+		ac97_descriptors++;
+	      }
 
-	      // u16 s = inw(bar1 + 0x16);
-	      // printf("status: %b\n", s);
+	      outl(bar1 + 0x10, (u32)descriptors_physical);
 
-	      // // set last valid index
-	      // outb(bar1 + 0x15, 1);
+	      u32 a = inl(bar1 + 0x10);
+	      printf("buffer descriptor base address: %x\n", a);
 
-	      // // Now start the bus master
-	      // // Flip bit 0 to 1 in the control register.
-	      // outb(bar1 + 0x1b, 1);
-	      // s = inw(bar1 + 0x16);
-	      // printf("status: %b\n", s);
+	      u16 s = inw(bar1 + 0x16);
+	      printf("status: %b\n", s);
 
-	      // u16 pos = inw(bar1 + 0x16);
-	      // printf("position: %d\n", pos);
+	      // set last valid index
+	      outb(bar1 + 0x15, 1);
+
+	      // Now start the bus master
+	      // Flip bit 0 to 1 in the control register.
+	      outb(bar1 + 0x1b, 1 | (1 << 4) | (1 << 2));
+	      u8 cmd = inb(bar1 + 0x1b);
+	      printf("command: %b\n", cmd);
+
+	      s = inw(bar1 + 0x16);
+	      printf("status: %b\n", s);
+
+	      u16 pos = inw(bar1 + 0x16);
+	      printf("position: %d\n", pos);
+
+	      // TODO: doom sound. How do I do it? The soundcard sends
+	      // interrupts when it finished reading a buffer. I need to keep
+	      // track of the read and write positions. For now I don't have a
+	      // real user land sound mixer / system. So for now I check every
+	      // frame if I have to mix more sound and mix it. For that I need
+	      // to expose this info to userland somehow. I can map a sound
+	      // struct to a known address so I don't have to do syscalls for
+	      // reading this.
+	      //
+	      // 1. enable the interrupt here.
+	      // control register at 0x1b
+	      // bit 2: last valid interrupt
+	      // bit 4: interrupt on completion enable
+	      // 1.1 we probably have to map the interrupt somehow
+	      // 1.1.1 we enable message signaled interrupts
+	      // 1.1.2 look for capability on pci device. write lapic address
+	      // and enable
+	      // DONE
+	      // 2. write a handler that fills the struct
+	      // 3. map the struct somewhere useful
+	      // 4. map the audio buffer to userland too.
 	    }
 	  }
 	} else if (h0.fields.vendor_id == PCI_VENDOR_INTEL &&
@@ -569,6 +644,40 @@ void pci_enumerate() {
 	      printf("pci: bar0 size=%d", answer.raw);
 	    }
 	  }
+	} else if (h0.fields.vendor_id == PCI_VENDOR_INTEL &&
+		   h0.fields.device_id == 0x7000) {
+	  // PIIX3
+
+	  // We can remap IRQs here, but it's unclear how a device is assigned
+	  // 0-3. For example the code in qemu said something like function % 4
+	  // but function was 4 so should be 0 but was 3. Instead I set the
+	  // addr= parameter on the qemu commandline.
+	  // ref: 4.1.10. PIRQRC[A:D]—PIRQX ROUTE CONTROL REGISTERS (FUNCTION 0)
+	  // https://theretroweb.com/chip/documentation/29056201-64f6fb6fe8db4631654578.pdf
+	  // https://github.com/qemu/qemu/blob/cd5a79dc98e3087e7658e643bdbbb0baec77ac8a/include/hw/pci/pci.h#L321
+
+	  // Read offsets 60-63 for IRQ mapping
+	  // a.bits.offset = 0x60;
+	  // outl(PCI_CONFIG_ADDRESS, a.raw);
+	  // u8 irq = inb(PCI_CONFIG_DATA);
+	  // printf("PIIX3: irq=%b\n", irq);
+
+	  // a.bits.offset = 0x61;
+	  // outl(PCI_CONFIG_ADDRESS, a.raw);
+	  // irq = inb(PCI_CONFIG_DATA);
+	  // printf("PIIX3: irq=%b\n", irq);
+
+	  // a.bits.offset = 0x62;
+	  // outl(PCI_CONFIG_ADDRESS, a.raw);
+	  // irq = inb(PCI_CONFIG_DATA);
+	  // printf("PIIX3: irq=%b\n", irq);
+
+	  // a.bits.offset = 0x63;
+	  // outl(PCI_CONFIG_ADDRESS, a.raw);
+	  // irq = inb(PCI_CONFIG_DATA);
+	  // printf("PIIX3: irq=%b\n", irq);
+	  // outb(PCI_CONFIG_DATA, 0b1010);
+	  //__asm__("hlt");
 	}
       }
     }

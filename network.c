@@ -1121,7 +1121,7 @@ void dhcp_service() {
     message msg = {0};
     // TODO: when we set the timeout too low we stagger discovery requests
     // because of the simple logic above.
-    message_receive_timeout(&service_dhcp->queue, &msg, 1000);
+    message_receive_timeout(&service_dhcp->queue, &msg, 100000);
     resp = msg.data;
 
     //    printf("dhcp_service: received %d %d\n", resp->xid, resp->type);

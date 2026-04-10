@@ -72,6 +72,10 @@ const unsigned short** __ctype_b_loc(void) {
   return &p;
 }
 
+void my_snd_flush(char last_index) {
+  _snd_flush(last_index);
+}
+
 // How would malloc work?
 // There is a user heap. From the heap we give out memory as we usually do.
 // If there is no memory available we need to grow the heap. This is a syscall.
@@ -185,6 +189,13 @@ top:
   // grow the heap and retry. If we find something it's possibly too big. We
   // want to break it up. When we break it up it needs to be big enough to house
   // another memory header. If not we just return more memory than requested.
+
+  my_printf(
+      "OMG OMG OMG WE RETURN 0!!!!!!!!!!!!!!\nOMG OMG OMG WE RETURN "
+      "0!!!!!!!!!!!!!!\nOMG OMG OMG WE RETURN 0!!!!!!!!!!!!!!\nOMG OMG OMG WE "
+      "RETURN 0!!!!!!!!!!!!!!\nOMG OMG OMG WE RETURN 0!!!!!!!!!!!!!!\nOMG OMG "
+      "OMG WE RETURN 0!!!!!!!!!!!!!!\n");
+
   return 0;
 }
 
@@ -221,7 +232,7 @@ void* my_realloc(void* ptr, size_t new_size) {
   }
 
   void* p = my_malloc(new_size);
-  my_memcpy(p, ptr, new_size);
+  my_memcpy(p, ptr, m->size);
 
   my_free(ptr);
 
@@ -369,22 +380,33 @@ int my_vsnprintf(char* buffer,
 		 size_t bufsz,
 		 const char* format,
 		 va_list vlist) {
-  //_printf("vsnprintf");
-  //_printf(format);
   unsigned int idx = 0;
-  while (idx < bufsz && *format != 0) {
+  char temp_buf[65]; 
+
+  if (bufsz == 0)
+    return 0;
+
+  while (*format != 0) {
+    if (idx >= bufsz - 1)
+      break;
+
     char c = *format;
     if (c == '%') {
       c = *++format;
+      if (c == 0)
+	break;
+
       // hacky ad hoc modifier parsing.
-      int length = 0;
+      int ignored_length = 0;
       int precision = 0;
       switch (c) {
 	case '.':
 	  c = *++format;
+	  if (c == 0)
+	    goto end;
 	  switch (c) {
 	    case '*':
-	      length = va_arg(vlist, int);
+	      ignored_length = va_arg(vlist, int);
 	      break;
 	    default:
 	      if (is_digit(c)) {
@@ -395,63 +417,96 @@ int my_vsnprintf(char* buffer,
 	      break;
 	  }
 	  c = *++format;
+	  if (c == 0)
+	    goto end;
 	  break;
       }
+
+      const char* str_ptr = nullptr;
+      int padding = 0;
+      char pad_char = '0';
+
       switch (c) {
 	case 'i':
-	case 'd':
+	case 'd': {
 	  int d = va_arg(vlist, int);
-	  // call itoa and let it write directly to buf
-	  if (precision == 0) {
-	    itoa(d, &buffer[idx], 10);
-	    int l = my_strlen(&buffer[idx]);
-	    idx += l;
-	  } else {
-	    // Added this codepath as an addition instead of change for now
-	    char num[32];  // TODO: figure out what's the max
-	    itoa(d, num, 10);
-	    int len = my_strlen(num);
-	    int padding = precision - len;
-	    if (padding > 0) {
-	      my_memset(&buffer[idx], '0', padding);
-	      idx += padding;
-	      my_memcpy(&buffer[idx], num, len);
-	      idx += len;
-	    }
+	  itoa(d, temp_buf, 10);
+	  str_ptr = temp_buf;
+	  if (precision > 0) {
+	    int len = my_strlen(temp_buf);
+	    padding = precision - len;
 	  }
 	  break;
-	case 'c':
-	  // bug?
-	  char c = va_arg(vlist, int);
-	  buffer[idx++] = c;
+	}
+	case 'c': {
+	  char ch = (char)va_arg(vlist, int);
+	  temp_buf[0] = ch;
+	  temp_buf[1] = 0;
+	  str_ptr = temp_buf;
 	  break;
-	case 's':
-	  char* s = va_arg(vlist, char*);
-	  // TODO: change to strcpy
-	  // has to use length modifier
-	  my_memcpy(&buffer[idx], s, my_strlen(s));
-	  idx += my_strlen(s);
-	  // print_string_n(s, length);
+	}
+	case 's': {
+	  str_ptr = va_arg(vlist, char*);
+	  if (!str_ptr)
+	    str_ptr = "(null)";
+	  pad_char = ' ';
 	  break;
-	case 'p':
-	case 'x':
+	}
+	case 'x': {
+	  int h = va_arg(vlist, int);
+	  itoa(h, temp_buf, 16);
+	  str_ptr = temp_buf;
+	  break;
+	}
+	case 'p': {
 	  long long h = va_arg(vlist, long long);
-	  ltoa(h, &buffer[idx], 16);
-	  int le = my_strlen(&buffer[idx]);
-	  idx += le;
+	  ltoa(h, (unsigned char*)temp_buf, 16);
+	  str_ptr = temp_buf;
 	  break;
+	}
 	case 'b':
 	  //  u64 b = va_arg(vlist, u64);
 	  // print_binary(b);
 	  break;
       }
+
+      if (str_ptr) {
+	if (padding < 0)
+	  padding = 0;
+
+	// write padding (if any)
+	while (padding > 0 && idx < bufsz - 1) {
+	  buffer[idx++] = pad_char;
+	  padding--;
+	}
+
+	// write string content
+	int count = 0;
+	while (*str_ptr && idx < bufsz - 1) {
+	  if (c == 's' && precision > 0 && count >= precision)
+	    break;
+	  buffer[idx++] = *str_ptr++;
+	  count++;
+	}
+      }
+
     } else {
-      buffer[idx++] = c;
+      // regular character
+      if (idx < bufsz - 1) {
+	buffer[idx++] = c;
+      }
     }
     ++format;
   }
 
-  //_printf(buffer);
+end:
+  if (bufsz > 0) {
+    if (idx < bufsz) {
+      buffer[idx] = 0;
+    } else {
+      buffer[bufsz - 1] = 0;
+    }
+  }
 
   return 0;
 }
@@ -532,18 +587,24 @@ int my_strcasecmp(const char* s1, const char* s2) {
 /*   } */
 /* } */
 
+// bug? /
+// My_Playing: channel=0
+// W_GetNumForName: dsdmact�0�f not found!
+
+// My_CloseAudio
+// My_QuitSubSystem: flags=16
+
 // strncasecmp behaves like strcasecmp but only for count characters.
 int my_strncasecmp(const char* s1, const char* s2, size_t count) {
-  /* _printf("strcmp"); */
-  /* _printf(s1); */
-  /* _printf(s2); */
-
-  while (*s1 && count-- > 0) {
+  while (count-- > 0) {
     char l = my_tolower(*s1++);
     char r = my_tolower(*s2++);
 
     if (l != r) {
       return l - r;
+    }
+    if (l == 0) {
+      return 0;
     }
   }
 
@@ -629,6 +690,7 @@ void* my_memmove(void* dest, const void* src, size_t count) {
 }
 
 void* my_memcpy(void* dest, const void* src, size_t count) {
+  //  my_printf("memcpy: dest=%x src=%x count=%d\n", dest, src, count);
   for (size_t i = 0; i < count; i++) {
     ((unsigned char*)dest)[i] = ((unsigned char*)src)[i];
   }
@@ -666,6 +728,17 @@ void my_exit(int exit_code) {
 }
 
 void* my_memset(void* dest, int ch, size_t count) {
+  if (dest == NULL) {
+    my_printf(
+	"OMGOMGMGOGMOGMGOMGOMGOGM ITS NULL\n"
+	"OMGOMGMGOGMOGMGOMGOMGOGM ITS NULL\n"
+	"OMGOMGMGOGMOGMGOMGOMGOGM ITS NULL\n"
+	"OMGOMGMGOGMOGMGOMGOMGOGM ITS NULL\n"
+	"OMGOMGMGOGMOGMGOMGOMGOGM ITS NULL\n"
+	"OMGOMGMGOGMOGMGOMGOMGOGM ITS NULL\n"
+	"OMGOMGMGOGMOGMGOMGOMGOGM ITS NULL\n");
+  }
+
   for (size_t i = 0; i < count; i++) {
     ((char*)dest)[i] = ch;
   }
