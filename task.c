@@ -227,6 +227,8 @@ void task_update_context(task* task, interrupt_registers* regs) {
   task->cs = regs->cs;
   task->ss = regs->ss;
 
+  memcpy(regs->sse, task->sse_regs, 512);
+
   // printf("task after\n");
   // print_task(task);
 }
@@ -257,6 +259,7 @@ void update_regs_from_task(task* task, interrupt_registers* regs) {
   regs->cs = task->cs;
   regs->ss = task->ss;
 
+  memcpy(task->sse_regs, regs->sse, 512);
   // printf("regs after\n");
   // print_regs(regs);
 }

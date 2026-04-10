@@ -92,11 +92,17 @@ isr_wrapper:
 	push r14
 	push r15
 
+	sub rsp, 512
+	fxsave [rsp]
+
 	; We put a datastructure onto the stack and pass it to interrupt_handler.
 	mov rdi, rsp
 	; add rdi, 9*8		; 9 scratch registers * 8 byte.
 
 	call interrupt_handler
+
+	fxrstor [rsp]
+	add rsp, 512
 
 	; Restore caller saved scratch registers.
 	pop r15

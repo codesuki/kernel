@@ -828,7 +828,8 @@ struct memory_header {
   u8 checksum;
   u64 size;
   memory_header* next;
-};
+
+} __attribute__((aligned(16)));
 
 // Now that paging works, how does this change? Instead of taking physical
 // memory directly malloc needs to ask the paging system to grow our heap area.
@@ -889,18 +890,32 @@ memory* heap_shrink() {
 }
 
 memory_header* malloc_free_list = nullptr;
+
+// I enabled SSE and calling fxsave caused a GP because the memory is not
+// aligned on 16 bytes. My plan is to change malloc to always return 16 byte
+// aligned memory in the hope that this simplifies things. The problem is that
+// currently I can find my header easily because it's right behind the address I
+// return sizeof(header) away. If I now align the memory I return this is not as
+// easy anymore. How would I find it? If I also align the header and pad it to
+// 16bytes then there is no issue. Let's go with that.
 void* malloc(u64 size) {
   bool second_try = false;
 top:
   // TODO: assert size > 0
-  // 2*header because we want to be conservative for the case that we need to chop up memory and add a new header.
+  // 2*header because we want to be conservative for the case that we need to
+  // chop up memory and add a new header.
+
+  // We also want to align the next header to 16bytes so we may need to pad size
+  // to be a multiple of 16.
   u64 actual_size = size + sizeof(memory_header) + sizeof(memory_header);
+  actual_size = (actual_size + 15) & ~15;  // round up to align
   // memory_header is 16 bytes. Times 2 is 32 bytes. If we allocate 1 byte we
   // have 32 bytes overhead.
   // printf("malloc: allocating %d bytes for the requested %d bytes\n",
   //	 actual_size, size);
 
-  printf("malloc:  size=%x size+header=%x\n", size, size + sizeof(memory_header));
+  printf("malloc:  size=%x size+header=%x actual_size=%x\n", size,
+	 size + sizeof(memory_header), actual_size);
   if (malloc_free_list == nullptr) {
     printf("malloc: free list is empty\n");
     // We ran out of heap space.
@@ -919,8 +934,6 @@ top:
     h->next = nullptr;
     malloc_free_list = h;
   }
-
-
 
   // First fit
   memory_header* m = malloc_free_list;
@@ -997,7 +1010,8 @@ top:
 
       printf("malloc: found %d bytes slot to chop at %x\n", m->size, address);
 
-      memory_header* moved_m = (memory_header*)(address + actual_size - sizeof(memory_header));
+      memory_header* moved_m =
+	  (memory_header*)(address + actual_size - sizeof(memory_header));
       // TODO: if size is smaller than actual_size;
       // Probably that's why I set actual_size to have 2*sizeof header
       //
@@ -1016,8 +1030,9 @@ top:
       // Allocate the space with a header and return the address after the
       // header.
       // BUG:
-      // Due to the logic I don't like (as written above) the calculation here was wrong.
-      // h->size included the size of the next header which caused headers to be overwritten
+      // Due to the logic I don't like (as written above) the calculation here
+      // was wrong. h->size included the size of the next header which caused
+      // headers to be overwritten
       memory_header* h = (memory_header*)address;
       h->size = actual_size - sizeof(memory_header);
 
@@ -1055,8 +1070,6 @@ void free(void* memory) {
   // size before the address.
   memory_header* h = (memory_header*)memory - 1;
 
-
-
   // Put it back into the free list.
   // Sort it by address so that merging is easier.
   // Hunch: I only have to check prev and next to see if they are mergable.
@@ -1064,7 +1077,7 @@ void free(void* memory) {
   u64 address = (u64)h;
   printf("free: memory=%x\n", memory);
   printf("free: address=%x size=%d\n", address, h->size);
-    if (h->checksum != 0x1c) {
+  if (h->checksum != 0x1c) {
     printf("free: checksum=%x", h->checksum);
     panic("wanted checksum");
   }
@@ -1105,8 +1118,8 @@ void free(void* memory) {
     // It will be cheaper if I re-use the headers because otherwise I write down
     // the size of the thing again.
 
-    // I don't even need a pointer in them because I can calculate it. I know how
-    // far the next item is away. But I cannot decide between free and used
+    // I don't even need a pointer in them because I can calculate it. I know
+    // how far the next item is away. But I cannot decide between free and used
     // memory this way. I could certainly find the next header but wouldn't know
     // what to do with it.
 
@@ -1118,7 +1131,6 @@ void free(void* memory) {
     // Now current is larger than address.
     // Convert the header to a free list element.
     printf("free: h=%x current=%x prev=%x\n", h, current, prev);
-
 
     printf("free: prev->next=%x h->next=%x\n", prev->next, h->next);
     prev->next = h;

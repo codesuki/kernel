@@ -70,6 +70,10 @@ struct task {
   u64 cr3;
   u64 cs;
   u64 ss;
+
+  u64 kernel_rsp;
+  u8 sse_regs[512];
+
   // Don't change the order above. It will impact assembly code in switch_task.s
   task* next;
   task_state state;

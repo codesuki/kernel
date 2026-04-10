@@ -27,9 +27,34 @@ extern syscall_handler
 extern task_current
 global syscall_wrapper
 syscall_wrapper:
-	; switch stack
-	push rcx		; contains rip
-	push r11		; contains eflags
+	; ; switch stack
+	; ; save user rsp
+	; mov rax, rsp
+	; ; switch to kernel rsp
+	; mov r15, [task_current]
+	; mov rsp, [r15 + 21 * 8]
+
+	; save user rsp to kernel stack
+	; push rax
+
+;	push rcx		; contains rip
+;	push r11		; contains eflags
+
+	push rax
+	push rbx
+	push rcx
+	push rdx
+	push rsi
+	push rdi
+	push rbp
+	push r8
+	push r9
+	push r10
+	push r11
+	push r12
+	push r13
+	push r14
+	push r15
 
 	push r9
 	pop rcx
@@ -37,9 +62,33 @@ syscall_wrapper:
 	call syscall_handler
 
 	;; sysret restores rip and rflags from these registers
+;	pop r11
+;	pop rcx
+
+	pop r15
+	pop r14
+	pop r13
+	pop r12
 	pop r11
+	pop r10
+	pop r9
+	pop r8
+	pop rbp
+	pop rdi
+	pop rsi
+	pop rdx
 	pop rcx
-	; switch stack
+	pop rbx
+	pop rax
+
+	; ; switch stack
+	; ; get user rsp
+	; pop r9
+	; ; save kernel rsp
+	; mov r15, [task_current]
+	; mov [r15 + 21 * 8], rsp
+	; ; restore user rsp
+	; mov rsp, r9
 
 	; rax should have return value
 	o64 sysret
@@ -60,6 +109,8 @@ switch_task:
 
 	; We leave caller saved scratch registers on the stack.
 	; We return after the call to switch_task
+	fxsave [rdi+8*22]
+
 	mov qword [rdi+8*2], rax
 	mov qword [rdi+8*3], rbx
 	mov qword [rdi+8*4], rcx
@@ -79,8 +130,8 @@ switch_task:
 	; rax is already saved above so we can use it.
 	mov qword rax, cr3
 	mov qword [rdi+8*18], rax
-	mov qword [rdi+8*19], cs
-	mov qword [rdi+8*20], ss
+	mov [rdi+8*19], cs
+	mov [rdi+8*20], ss
 
 	; save the flags register by pushing it to the stack, copying and
 	; popping it off.
@@ -100,6 +151,7 @@ switch_task:
 
 	; Restore task
 
+	fxrstor [rsi+8*22]
 	; We get a pointer to a task_t. It has the saved registers.
 	; Skip rax and rbx because we use it below. Restore last.
 	; mov qword rax, [rsi+8*2]
@@ -134,7 +186,7 @@ switch_task:
 	mov cr3, rax
 
 	; ss
-	mov qword rax, [rsi+8*20]
+	mov rax, [rsi+8*20]
 	; rsp
 	mov qword rbx, [rsi+8*0]
 	; switch stack here because current stack became unavailable after cr3
@@ -153,7 +205,7 @@ switch_task:
 	; We have to set RPL = 3
 	; ref: Vol 3 3.4.2 Segment Selectors
 	; push 0x20 | 3
-	mov qword rax, [rsi+8*19]
+	mov rax, [rsi+8*19]
 	push rax
 
 	; rip

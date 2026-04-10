@@ -15,6 +15,12 @@ asm_main:
 	mov fs, ax
 	mov gs, ax
 
+;; enable sse
+	mov rax, cr4
+	or rax, 1 << 9
+	or rax, 1 << 10
+	mov cr4, rax
+
 	mov rax, 0x2f592f412f4b2f4f
 	mov qword [0xb8000], rax
 
