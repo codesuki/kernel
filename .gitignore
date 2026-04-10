@@ -5,3 +5,6 @@ iso/
 *.img
 *.bin
 *.iso
+bazel-*
+applications/doom/*
+!applications/doom/BUILD.bazel
