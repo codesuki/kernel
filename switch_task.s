@@ -197,6 +197,24 @@ switch_task:
 	; load
 	mov rsp, rbx
 
+	; Bug: 128 is the size of the red zone which user level programs like
+	; Doom use by default. A red zone is memory leaf functions can use
+	; without setting up the stack correctly. By not considering this I
+	; accidentally clobbered it which resulted in random crashes. Sometimes
+	; it just worked perfectly.. hard to debug.
+	;
+	; TODO: build iret stack on kernel stack
+	;
+	; My_SetPanning: channel=2 left=13 right=82
+	; schedule: switching to task: 0xffff832000200020 at 0x600a12
+	; interrupt: Page Fault Exception
+	; rflags: 66179, ss: 27, cs: 35
+	; rsp: 0x7ffffffffe50, ip: 0x600a25
+	; p: 0, wr: 1, us: 1, rsvd: 0, id: 0, pk: 0, ss: 0, hlat: 0
+	; fault address: 0x3e
+	;
+	sub rsp, 128
+
 	; push ss then rsp
 	push rax
 	push rbx
