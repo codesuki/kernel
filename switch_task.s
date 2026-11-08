@@ -40,7 +40,10 @@ syscall_wrapper:
 ;	push rcx		; contains rip
 ;	push r11		; contains eflags
 
-	push rax
+	; Bug: I am using rax to transport the return value of the syscalls to
+	; user space and when I enabled sse in commit
+	; 74ade992956dc I accidentally clobbered it.
+	;push rax
 	push rbx
 	push rcx
 	push rdx
@@ -79,7 +82,8 @@ syscall_wrapper:
 	pop rdx
 	pop rcx
 	pop rbx
-	pop rax
+	; Used for return values. See bug description above.
+	; pop rax
 
 	; ; switch stack
 	; ; get user rsp
