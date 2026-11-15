@@ -1,0 +1,4 @@
+[submodule "third_party/doom/doomgeneric"]
+	path = third_party/doom/doomgeneric
+	url = https://github.com/codesuki/doomgeneric.git
+	branch = kernel

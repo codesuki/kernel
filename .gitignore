@@ -8,3 +8,5 @@ iso/
 bazel-*
 applications/doom/*
 !applications/doom/BUILD.bazel
+*.wad
+*.WAD
