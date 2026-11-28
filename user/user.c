@@ -165,7 +165,7 @@ top:
       }
 
       // return address after header.
-      my_printf("malloc: %x\n", cur + 1);
+      // my_printf("malloc: %x\n", cur + 1);
       return cur + 1;
     }
 
@@ -242,7 +242,7 @@ void* my_realloc(void* ptr, size_t new_size) {
 // Free works as our kernel free. If enough is freed pages should be
 // deallocated. This can become tricky if there is fragmentation.
 void my_free(void* ptr) {
-  _printf("free");
+  //_printf("free");
   //_syscall(103);
 }
 

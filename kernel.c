@@ -752,7 +752,7 @@ void interrupt_handler(interrupt_registers* regs) {
   // Timer IRQ
   if (regs->int_no == IRQ_TIMER) {
     // This is our schedule timer.
-    printf("interrupt handler count=%d\n", int_count++);
+    // printf("interrupt handler count=%d\n", int_count++);
 
     // Switch to scheduler task.
     // First we have to save the regs
@@ -1944,7 +1944,7 @@ void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
       ftell(a);
       break;
     case 20:
-      printf("syscall: sleep\n");
+      // printf("syscall: sleep\n");
       sleep((u64)a);
       break;
     case 21:
@@ -2327,6 +2327,7 @@ int kmain(multiboot2_information_t* mbd, u32 magic) {
 		       (u64)virtual2physical(p + buffer->size));
 
   task* user = task_new_user(table, eh->entry);
+  printf("doom task: %x\n", user);
   printf("kmain: enable_syscalls\n");
   enable_syscalls(syscall_wrapper);
   task dummy;
