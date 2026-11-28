@@ -212,3 +212,21 @@ _snd_flush:
 
 	syscall
 	ret
+
+global _kbd_getkeys
+_kbd_getkeys:
+	push rdi
+	push rsi
+	push rdx
+	push rcx
+
+	pop r8
+	; rcx is overridden by syscall so we save it
+	pop r9
+	pop rdx
+	pop rsi
+
+	mov rdi, 50
+
+	syscall
+	ret

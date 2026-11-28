@@ -319,8 +319,9 @@ int printf(const char* format, ...) {
 	  print_integer(d);
 	  break;
 	case 'c':
-	  // bug?
-	  char c = va_arg(args, int);
+	  // int here looks weird but it's correct
+	  // ref: https://en.cppreference.com/cpp/utility/variadic/va_arg
+	  char c = (char)va_arg(args, int);
 	  print_character(c);
 	  break;
 	case 's':

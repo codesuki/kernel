@@ -76,6 +76,10 @@ void my_snd_flush(char last_index) {
   _snd_flush(last_index);
 }
 
+void my_kbd_getkeys(char* keys) {
+  _kbd_getkeys(keys);
+}
+
 // How would malloc work?
 // There is a user heap. From the heap we give out memory as we usually do.
 // If there is no memory available we need to grow the heap. This is a syscall.
@@ -381,7 +385,7 @@ int my_vsnprintf(char* buffer,
 		 const char* format,
 		 va_list vlist) {
   unsigned int idx = 0;
-  char temp_buf[65]; 
+  char temp_buf[65];
 
   if (bufsz == 0)
     return 0;

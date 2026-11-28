@@ -52,7 +52,11 @@ typedef __builtin_va_list va_list;
 #define my_rename rename
 #define my_stderr stderr
 #define my_snd_flush snd_flush
+#define my_kbd_getkeys kbd_getkeys
 #endif
+
+extern void _kbd_getkeys(char* keys);
+void my_kbd_getkeys(char* keys);
 
 extern void _snd_flush(char last_index);
 void my_snd_flush(char last_index);

@@ -281,11 +281,28 @@ void keyboard_handle_interrupt() {
   message_send(&service_keyboard->queue, message_type_ps2_byte, ps2_byte);
 }
 
+u8 keyboard_keys[1000];
+
 // keyboard_service should convert scancodes which can be several bytes to
 // something more useful for the system. Scancodes are divided into make, i.e.
 // key pressed, and break, i.e. key released. Currently this only handles make
 // scancodes.
 void keyboard_service() {
+  // Okay, release is mostly prefixed with 0xf0, so this needs a small state
+  // machine.
+  //
+  // Added an extremely simple one inline, prone to bug out.
+  //
+  // Currently there is no message passing to user space applications.. so the
+  // easiest to transport the keyboard state is to hold it in a map here and add
+  // a syscall that just passes the state. Then Doom can poll this once per
+  // frame and act on the pressed keys. Not sure it needs keyup events.
+  //
+  // TODO: this would be a nice exercise to get the user space messaging to
+  // work.
+  bool released = false;
+  bool shifted = false;
+  bool right = false;
   while (true) {
     message m;
     message_receive(&task_current->queue, &m);
@@ -293,124 +310,171 @@ void keyboard_service() {
     u8 scancode = *(u8*)(m.data);
     printf("scancode: %x\n", scancode);
 
+    char c = 0;
     // Scancode set 2
     // ref:
     // https://webdocs.cs.ualberta.ca/~amaral/courses/329/labs/scancodes.html
     switch (scancode) {
+      case 0xe0:
+	right = true;
+	continue;
+	break;
+      case 0xf0:  // release prefix
+	released = true;
+	continue;
+	break;
+      case 0x59:
+	if (released) {
+	  shifted = false;
+	  released = false;
+	} else {
+	  shifted = true;
+	}
+	continue;
+	break;
+      case 0x14:  // left control
+	if (right) {
+	  c = '\r';
+	}
+	c = '\l';
+	break;
+      case 0x76:  // escape
+	c = '\e';
+	break;
+	// case : // left
+	// case : // right
+	// case : // up
+	// case : // down
       case 0x5a:  // enter
-	printf("\n");
+	c = '\n';
 	break;
       case 0x29:  // space
-	printf(" ");
+	c = ' ';
 	break;
       case 0x1c:
-	printf("a");
+	c = 'a';
 	break;
       case 0x32:
-	printf("b");
+	c = 'b';
 	break;
       case 0x21:
-	printf("c");
+	c = 'c';
 	break;
       case 0x23:
-	printf("d");
+	c = 'd';
 	break;
       case 0x24:
-	printf("e");
+	c = 'e';
 	break;
       case 0x2b:
-	printf("f");
+	c = 'f';
 	break;
       case 0x34:
-	printf("g");
+	c = 'g';
 	break;
       case 0x33:
-	printf("h");
+	c = 'h';
 	break;
       case 0x43:
-	printf("i");
+	c = 'i';
 	break;
       case 0x3b:
-	printf("j");
+	c = 'j';
 	break;
       case 0x42:
-	printf("k");
+	c = 'k';
 	break;
       case 0x4b:
-	printf("l");
+	c = 'l';
 	break;
       case 0x3a:
-	printf("m");
+	c = 'm';
 	break;
       case 0x31:
-	printf("n");
+	c = 'n';
 	break;
       case 0x44:
-	printf("o");
+	c = 'o';
 	break;
       case 0x4d:
-	printf("p");
+	c = 'p';
 	break;
       case 0x15:
-	printf("q");
+	c = 'q';
 	break;
       case 0x2d:
-	printf("r");
+	c = 'r';
 	break;
       case 0x1b:
-	printf("s");
+	c = 's';
 	break;
       case 0x2c:
-	printf("t");
+	c = 't';
 	break;
       case 0x3c:
-	printf("u");
+	c = 'u';
 	break;
       case 0x2a:
-	printf("v");
+	c = 'v';
 	break;
       case 0x1d:
-	printf("w");
+	c = 'w';
 	break;
       case 0x22:
-	printf("x");
+	c = 'x';
 	break;
       case 0x35:
-	printf("y");
+	c = 'y';
 	break;
       case 0x1a:
-	printf("z");
+	c = 'z';
 	break;
       case 0x45:
-	printf("0");
+	c = '0';
 	break;
       case 0x16:
-	printf("1");
+	c = '1';
 	break;
       case 0x1e:
-	printf("2");
+	c = '2';
 	break;
       case 0x26:
-	printf("3");
+	c = '3';
 	break;
       case 0x25:
-	printf("4");
+	c = '4';
 	break;
       case 0x2e:
-	printf("5");
+	c = '5';
 	break;
       case 0x36:
-	printf("6");
+	c = '6';
 	break;
       case 0x3d:
-	printf("7");
+	c = '7';
 	break;
       case 0x3e:
-	printf("8");
+	c = '8';
 	break;
       case 0x46:
-	printf("9");
+	c = '9';
 	break;
+    }
+
+    if (released) {
+      // key up
+      if (shifted) {
+	// TODO: this should be handled somewhere else
+	if (c >= 97 && c <= 122) {
+	  c -= 32;
+	}
+      }
+      printf("key: %c\n", c);
+      released = false;
+      keyboard_keys[(int)c] = 0;
+    } else {
+      // key down
+      keyboard_keys[(int)c] = 1;
     }
 
     // Scancode set 1
@@ -1912,6 +1976,12 @@ void snd_flush(u8 last_index) {
   //	 last_index_b);
 }
 
+void kbd_getkeys(u8* keys) {
+  for (u64 i = 0; i < 1000; i++) {
+    keys[i] = keyboard_keys[i];
+  }
+}
+
 void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
   // printf("syscall_handler: syscall=%d\n", syscall);
   switch (syscall) {
@@ -1955,7 +2025,13 @@ void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
       render(a, (usize)b);
       break;
     case 40:
-      snd_flush((u8)a);
+
+      snd_flush((u64)a);
+      break;
+    case 50:
+      printf("syscall: kbd_getkeys\n");
+      // kbd_getkeys takes a pointer to an array u8[1000]
+      kbd_getkeys(a);
       break;
   }
 }
