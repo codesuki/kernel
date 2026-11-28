@@ -553,12 +553,12 @@ void pci_enumerate() {
 	      ac97_descriptors = (ac97_buffer_descriptor*)physical2virtual(
 		  descriptors_physical);
 
-	      // Prepare all descriptors. Fixed for 48000.
+	      // Prepare all descriptors. Fixed for 44100.
 	      for (u32 i = 0; i < 32; i++) {
 		// *2 because it's 16bit and *2 because it's stereo
-		ac97_descriptors->address = sm->address + i * 4096 * 2 * 2;
+		ac97_descriptors->address = sm->address + i * 1024 * 2 * 2;
 		// almost 10ms, but this is page aligned. Not sure if necessary.
-		ac97_descriptors->count = 8192;
+		ac97_descriptors->count = 2048;
 		ac97_descriptors->eot =
 		    (u16)(1 << 15 | 1 << 14);  // TODO: make this a bitfield
 		ac97_descriptors++;

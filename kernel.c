@@ -2025,11 +2025,10 @@ void syscall_handler(u8 syscall, void* a, void* b, void* c, void* d) {
       render(a, (usize)b);
       break;
     case 40:
-
       snd_flush((u64)a);
       break;
     case 50:
-      printf("syscall: kbd_getkeys\n");
+      //printf("syscall: kbd_getkeys\n");
       // kbd_getkeys takes a pointer to an array u8[1000]
       kbd_getkeys(a);
       break;
